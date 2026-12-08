@@ -220,8 +220,8 @@ def render(title: str, genres: list[str], meta: str, badge: str, poster: bytes |
         cover = Image.open(io.BytesIO(poster)).convert("RGB")
         scale = max(pw / cover.width, ph / cover.height)
         cover = cover.resize((int(cover.width * scale) + 1, int(cover.height * scale) + 1))
-        l, t = (cover.width - pw) // 2, (cover.height - ph) // 2
-        cover = cover.crop((l, t, l + pw, t + ph)).convert("RGBA")
+        left, top = (cover.width - pw) // 2, (cover.height - ph) // 2
+        cover = cover.crop((left, top, left + pw, top + ph)).convert("RGBA")
     else:
         cover = Image.new("RGBA", (pw, ph), (35, 30, 60, 255))
         cd = ImageDraw.Draw(cover)
