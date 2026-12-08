@@ -1,433 +1,448 @@
-# Бот для игрового Discord-сервера
+**English** | [Русский](README.ru.md)
 
-Русскоязычный бот, который сам строит сервер и держит в нём порядок: анкета для новичков, игровые отделы со своими
-администраторами, музыка, личные голосовые комнаты, уровни и достижения, дни рождения, кинотеатр, заявки в
-администрацию, защита от спама и многое другое.
+# Bot for a gaming Discord server
 
-Всё настраивается в **панели управления** — обычной программе для Windows, без правки файлов и без
-программирования. Бот может работать на нескольких компьютерах и на хостинге: если один выключился, бот сам
-продолжит на другом.
+A Russian-language bot that builds the server by itself and keeps order in it: a questionnaire for newcomers, game
+departments with their own administrators, music, personal voice rooms, levels and achievements, birthdays, a movie
+theater, staff applications, spam protection and much more.
+
+Everything is configured in the **control panel**, a regular Windows program, without editing files and without
+programming. The bot can run on several computers and on a host: if one goes off, the bot continues on another by
+itself.
+
+Note: the bot's own interface (channel and role names, buttons, messages) is in Russian. Russian names that you see or
+type are kept as they are below, with an English gloss in parentheses.
 
 <p align="center">
-  <img src="docs/manager_overview.png" width="88%" alt="Панель управления: обзор">
+  <img src="docs/manager_overview.png" width="88%" alt="Control panel: overview">
 </p>
 
 <p align="center">
-  <img src="docs/welcome.png" width="44%" alt="Карточка нового участника">
-  <img src="docs/film.png" width="44%" alt="Карточка фильма в кинотеатре">
+  <img src="docs/welcome.png" width="44%" alt="New member card">
+  <img src="docs/film.png" width="44%" alt="Movie card in the movie theater">
 </p>
 
-## Содержание
+## Contents
 
-1. [Возможности](#возможности)
-2. [Что понадобится](#что-понадобится)
-3. [Установка](#установка)
-4. [Панель управления](#панель-управления)
-5. [Что бот создаёт на сервере](#что-бот-создаёт-на-сервере)
-6. [Несколько компьютеров и хостинг](#несколько-компьютеров-и-хостинг)
-7. [Команды бота](#команды-бота)
-8. [Обновление](#обновление)
-9. [Если что-то не работает](#если-что-то-не-работает)
-10. [Файлы и ручная настройка](#файлы-и-ручная-настройка)
-11. [Безопасность](#безопасность)
-12. [Для разработчиков](#для-разработчиков)
+1. [Features](#features)
+2. [What you need](#what-you-need)
+3. [Installation](#installation)
+4. [Control panel](#control-panel)
+5. [What the bot creates on the server](#what-the-bot-creates-on-the-server)
+6. [Several computers and hosting](#several-computers-and-hosting)
+7. [Bot commands](#bot-commands)
+8. [Updating](#updating)
+9. [Troubleshooting](#troubleshooting)
+10. [Files and manual setup](#files-and-manual-setup)
+11. [Security](#security)
+12. [For developers](#for-developers)
 
 ---
 
-## Возможности
+## Features
 
-| Функция | Что делает |
+| Feature | What it does |
 |---|---|
-| **Анкета новичка** | Новичок видит только правила и канал анкеты. Он выбирает пол, дату рождения и игры, после этого сервер открывается. Обойти анкету нельзя: роли, выданные другими ботами, ждут её завершения |
-| **Игровые отделы** | У каждой игры своя роль, категория каналов (новости, чат, скриншоты, «Создать канал») и свой администратор отдела. Он модерирует только свой отдел |
-| **Админ-панель в Discord** | Выдача и снятие ролей, предупреждения, тайм-ауты, кик и бан с выбором причины из правил, объявления, дни рождения участников, подсказки «кому какую роль выдавать» |
-| **Мод-панель** | Отдельная панель для модераторов: только наказания, без опасных кнопок |
-| **Карточка нового участника** | Картинка-приветствие с аватаркой и номером участника. Свой фон и цвета |
-| **Музыка** | `/play` по названию или ссылке (YouTube, SoundCloud, ВКонтакте), плейлисты, подборки по жанрам, панель с кнопками |
-| **Личные голосовые комнаты** | Участник заходит в «Создать канал» и получает свою комнату: может закрыть её, переименовать, задать лимит, пригласить или выгнать человека. Пустая комната удаляется сама |
-| **Уровни и достижения** | Уровни за сообщения, роли за активность, достижения вроде «Полуночника» и «Меломана», таблицы рейтингов |
-| **Дни рождения** | Поздравления в календаре, роль именинника на день, праздники |
-| **Кинотеатр** | Сеансы с анонсом и напоминаниями, карточка фильма с обложкой, подборка фильмов с голосованием, событие в «Мероприятиях» |
-| **Заявки в состав** | Анкета в модераторы и администраторы, рассмотрение кнопками, голосовой канал для собеседования |
-| **Семья** | Для GTA RP и похожих игр: заявки в семью, HR, испытательный срок |
-| **Защита** | Флуд, повторы, массовые упоминания, фишинговые ссылки, рейды, новые аккаунты |
-| **Идеи и зал славы** | Идеи с голосованием, лучшие сообщения по реакциям, недельная сводка, напоминания `/remind` |
-| **Каналы только для фото** | В каналах «скриншоты» бот удаляет сообщения без картинок |
-| **Счётчик участников** | Голосовой канал с числом участников |
-| **Каналы 18+** | Закрытые каналы для девушек и парней от 18 лет, доступ по данным анкеты |
-| **Пересылка новостей** | Копирует посты из канала другого сервера в ваш канал |
-| **Без сообщений о ветках** | Убирает служебное «начал(а) ветку» во всех каналах, сама ветка остаётся |
+| **Newcomer questionnaire** | A newcomer sees only the rules and the questionnaire channel. They choose gender, date of birth and games, and then the server opens up. The questionnaire cannot be bypassed: roles given by other bots wait until it is completed |
+| **Game departments** | Each game has its own role, a channel category (news, chat, screenshots, "Создать канал" (Create channel)) and its own department administrator. They moderate only their own department |
+| **Admin panel in Discord** | Giving and removing roles, warnings, timeouts, kick and ban with a reason chosen from the rules, announcements, members' birthdays, hints on "who should get which role" |
+| **Moderator panel** | A separate panel for moderators: punishments only, no dangerous buttons |
+| **New member card** | A welcome picture with the avatar and the member number. Your own background and colors |
+| **Music** | `/play` by name or link (YouTube, SoundCloud, VKontakte), playlists, genre selections, a panel with buttons |
+| **Personal voice rooms** | A member joins "Создать канал" (Create channel) and gets their own room: they can lock it, rename it, set a limit, invite or kick a person. An empty room is deleted automatically |
+| **Levels and achievements** | Levels for messages, roles for activity, achievements such as "Полуночник" (Night Owl) and "Меломан" (Music Lover), leaderboards |
+| **Birthdays** | Congratulations in the calendar, a birthday role for the day, holidays |
+| **Movie theater** | Screenings with an announcement and reminders, a movie card with a cover, a movie selection with voting, an event in "Мероприятия" (Events) |
+| **Staff applications** | A questionnaire for moderators and administrators, review with buttons, a voice channel for the interview |
+| **Family** | For GTA RP and similar games: family applications, HR, a probation period |
+| **Protection** | Flood, repeats, mass mentions, phishing links, raids, new accounts |
+| **Ideas and hall of fame** | Ideas with voting, best messages by reactions, a weekly digest, `/remind` reminders |
+| **Photo-only channels** | In "screenshots" channels the bot deletes messages without pictures |
+| **Member counter** | A voice channel with the number of members |
+| **18+ channels** | Closed channels for girls and boys aged 18 and over, access based on the questionnaire data |
+| **News forwarding** | Copies posts from a channel of another server to your channel |
+| **No thread messages** | Removes the system "started a thread" message in all channels; the thread itself stays |
 
-Любую функцию можно выключить. Выключенная функция не загружается и не создаёт каналов.
-
----
-
-## Что понадобится
-
-- Компьютер с **Windows 10 или 11**, который почти всегда включён: бот работает, пока работает компьютер.
-  Можно добавить ещё компьютеры или хостинг, тогда бот не выключается вообще.
-- Свой сервер Discord, на котором вы владелец или администратор.
-- 15 минут. Python, FFmpeg и остальное установщик поставит сам.
-
-Нет Windows? Бот работает и на Linux-сервере или в Docker, см. [хостинг](#хостинг-и-linux).
+Any feature can be turned off. A disabled feature is not loaded and does not create channels.
 
 ---
 
-## Установка
+## What you need
 
-### Шаг 1. Создайте бота в Discord
+- A computer with **Windows 10 or 11** that is on almost all the time: the bot works while the computer works.
+  You can add more computers or a host, and then the bot never goes off.
+- Your own Discord server where you are the owner or an administrator.
+- 15 minutes. Python, FFmpeg and everything else is installed by the installer.
 
-1. Откройте [discord.com/developers/applications](https://discord.com/developers/applications) и войдите.
-2. Нажмите **New Application**, введите имя бота и нажмите **Create**.
-3. Слева откройте раздел **Bot**:
-   - нажмите **Reset Token**, затем **Copy**. Это ключ бота, он понадобится на шаге 3.
-     Ключ даёт полный доступ к боту: никому его не показывайте;
-   - ниже, в блоке **Privileged Gateway Intents**, включите **Server Members Intent** и
-     **Message Content Intent**, затем нажмите **Save Changes**.
-4. По желанию: в разделе **General Information** загрузите аватар и описание бота.
-
-### Шаг 2. Скачайте и установите
-
-1. Вверху этой страницы нажмите **Code**, затем **Download ZIP**.
-2. Распакуйте архив: правой кнопкой мыши → **Извлечь всё**.
-3. В распакованной папке дважды щёлкните **`УСТАНОВИТЬ.bat`**.
-   Если Windows покажет «Система Windows защитила ваш компьютер», нажмите **Подробнее** → **Выполнить в любом случае**.
-4. Подождите 5–10 минут. Установщик поставит Python, FFmpeg, Deno и библиотеки бота и скопирует бота в папку
-   `C:\Users\<имя>\DiscordBot`. В конце откроется **панель управления**, а на рабочем столе появится ярлык.
-
-> **Как потом открыть панель.** Ярлык на рабочем столе или файл **`Запуск.bat`**. Он лежит и в папке бота
-> (`C:\Users\<имя>\DiscordBot`), и в скачанной папке. Скачанный `Запуск.bat` сам найдёт установленного бота.
-
-### Шаг 3. Подключите бота
-
-Панель откроется на разделе **Подключение**.
-
-1. Вставьте ключ бота из шага 1 и нажмите **Проверить**. Панель покажет имя бота и включены ли нужные разрешения.
-2. Нажмите **Пригласить**, выберите свой сервер и подтвердите. Боту нужны права администратора, чтобы создавать
-   каналы и роли.
-3. Снова нажмите **Проверить** и выберите сервер в списке.
-4. Внизу окна нажмите **Сохранить** (или Ctrl+S).
-
-### Шаг 4. Настройте под свой сервер
-
-Пройдите разделы слева. Подробно каждый описан ниже, в [Панели управления](#панель-управления).
-
-- **Основное** — имя бота, название сервера, часовой пояс.
-- **Функции** — что включить и как настроить.
-- **Игры и отделы** — игры для анкеты и их категории.
-- **Роли**, **Каналы** — названия. Если на сервере уже есть роль или канал с таким названием, бот возьмёт
-  существующий.
-- **Правила** — текст правил сервера.
-- **Оформление** — фон и цвета карточки нового участника, с предпросмотром.
-
-Изменения запоминаются только после **Сохранить**. До этого их можно отменить кнопкой **Отменить** внизу окна.
-
-### Шаг 5. Постройте сервер
-
-1. Откройте **Обслуживание** → **Что создаст бот** → **Проверить**. Появится список недостающих ролей и каналов.
-   Ничего не меняется.
-2. Нажмите **Построить сервер**. Бот создаст недостающее и разместит панели с кнопками.
-   Он ничего не удаляет и не трогает существующие каналы.
-3. В Discord откройте **Настройки сервера → Роли** и перетащите роль бота как можно выше, под роль владельца.
-   Бот может выдавать только роли, которые находятся ниже его собственной.
-4. Нажмите **Построить сервер** ещё раз: бот расставит роли по порядку.
-
-### Шаг 6. Запустите бота
-
-Откройте **Обзор** и нажмите **Запустить**. Через несколько секунд статус под именем бота сменится на
-«Работает на этом ПК». Дальше бот будет запускаться вместе с Windows сам.
-
-Проверьте результат: зайдите на сервер со второго аккаунта и пройдите анкету как новичок.
+No Windows? The bot also runs on a Linux server or in Docker, see [hosting](#hosting-and-linux).
 
 ---
 
-## Панель управления
+## Installation
 
-Панель открывается ярлыком на рабочем столе или файлом `Запуск.bat`. Слева — разделы, под именем бота — его
-текущее состояние.
-Тема оформления повторяет Windows (светлая или тёмная), её можно сменить в разделе «О программе».
+### Step 1. Create the bot in Discord
+
+1. Open [discord.com/developers/applications](https://discord.com/developers/applications) and sign in.
+2. Click **New Application**, enter the bot's name and click **Create**.
+3. Open the **Bot** section on the left:
+   - click **Reset Token**, then **Copy**. This is the bot's key (token), you will need it in step 3.
+     The key gives full access to the bot: do not show it to anyone;
+   - below, in the **Privileged Gateway Intents** block, turn on **Server Members Intent** and
+     **Message Content Intent**, then click **Save Changes**.
+4. Optional: in **General Information** upload an avatar and a description for the bot.
+
+### Step 2. Download and install
+
+1. At the top of this page click **Code**, then **Download ZIP**.
+2. Unpack the archive: right click → **Extract All** ("Извлечь всё").
+3. In the unpacked folder double-click **`УСТАНОВИТЬ.bat`** (INSTALL.bat).
+   If Windows shows "Windows protected your PC" ("Система Windows защитила ваш компьютер"), click **More info**
+   ("Подробнее") → **Run anyway** ("Выполнить в любом случае").
+4. Wait 5-10 minutes. The installer installs Python, FFmpeg, Deno and the bot's libraries and copies the bot to the
+   folder `C:\Users\<name>\DiscordBot`. At the end the **control panel** opens and a shortcut appears on the desktop.
+
+> **How to open the panel later.** The desktop shortcut or the file **`Запуск.bat`** (Launch.bat). It is in the bot's
+> folder (`C:\Users\<name>\DiscordBot`) and in the downloaded folder. The downloaded `Запуск.bat` finds the
+> installed bot by itself.
+
+### Step 3. Connect the bot
+
+The panel opens on the **Подключение** (Connection) section.
+
+1. Paste the bot's key from step 1 and click **Проверить** (Check). The panel shows the bot's name and whether the
+   required permissions are enabled.
+2. Click **Пригласить** (Invite), choose your server and confirm. The bot needs administrator rights to create
+   channels and roles.
+3. Click **Проверить** (Check) again and choose the server in the list.
+4. At the bottom of the window click **Сохранить** (Save) (or Ctrl+S).
+
+### Step 4. Configure it for your server
+
+Go through the sections on the left. Each is described in detail below, in the [Control panel](#control-panel).
+
+- **Основное** (General) - the bot's name, the server name, the time zone.
+- **Функции** (Features) - what to turn on and how to configure it.
+- **Игры и отделы** (Games and departments) - the games for the questionnaire and their categories.
+- **Роли** (Roles), **Каналы** (Channels) - names. If the server already has a role or channel with such a name, the
+  bot uses the existing one.
+- **Правила** (Rules) - the text of the server rules.
+- **Оформление** (Appearance) - the background and colors of the new member card, with a preview.
+
+Changes are remembered only after **Сохранить** (Save). Until then you can undo them with the **Отменить** (Cancel)
+button at the bottom of the window.
+
+### Step 5. Build the server
+
+1. Open **Обслуживание** (Maintenance) → **Что создаст бот** (What the bot will create) → **Проверить** (Check). A list
+   of missing roles and channels appears. Nothing is changed.
+2. Click **Построить сервер** (Build the server). The bot creates what is missing and places the panels with buttons.
+   It deletes nothing and does not touch existing channels.
+3. In Discord open **Server Settings → Roles** and drag the bot's role as high as possible, under the owner's role.
+   The bot can give only roles that are below its own.
+4. Click **Построить сервер** (Build the server) once more: the bot arranges the roles in order.
+
+### Step 6. Start the bot
+
+Open **Обзор** (Overview) and click **Запустить** (Start). After a few seconds the status under the bot's name
+changes to "Работает на этом ПК" (Running on this PC). After that the bot starts together with Windows by itself.
+
+Check the result: join the server from a second account and go through the questionnaire as a newcomer.
+
+---
+
+## Control panel
+
+The panel opens with the desktop shortcut or the `Запуск.bat` file. The sections are on the left, and under the bot's
+name is its current state.
+The theme follows Windows (light or dark); it can be changed in the "О программе" (About) section.
 
 <p align="center">
-  <img src="docs/manager_features.png" width="88%" alt="Раздел «Функции»">
+  <img src="docs/manager_features.png" width="88%" alt="The Features section">
 </p>
 
-### Обзор
+### Обзор (Overview)
 
-Главный экран: работает ли бот и где, сколько без перерыва, версия кода, когда сохранялась база.
-Кнопки **Запустить**, **Перезапустить** и **Остановить**.
+The main screen: whether the bot is running and where, for how long without a break, the code version, when the
+database was last saved. Buttons **Запустить** (Start), **Перезапустить** (Restart) and **Остановить** (Stop).
 
-Пока бот не настроен до конца, здесь показан список «Первые шаги» с переходом к нужному разделу.
-Если компьютеров несколько, видно, какие из них в сети и насколько загружены.
+While the bot is not fully configured, a "Первые шаги" (First steps) list is shown here with a jump to the right
+section. If there are several computers, you can see which of them are online and how loaded they are.
 
-### Подключение
+### Подключение (Connection)
 
-- Ключ бота: проверка ключа, подсказка, если не хватает разрешений.
-- Выбор сервера и приглашение бота.
+- The bot's key: key check, a hint if permissions are missing.
+- Choosing the server and inviting the bot.
 
-Ключ хранится только на этом компьютере (файл `.env`).
+The key is stored only on this computer (the `.env` file).
 
-### Основное
+### Основное (General)
 
-- Имя бота: показывается в панели, ярлыках и установщиках.
-- Название сервера: используется в приветствиях, правилах и на картинках.
-- Ник бота на сервере.
-- Часовой пояс и его подпись, например «20:30 (МСК)».
+- The bot's name: shown in the panel, shortcuts and installers.
+- The server name: used in greetings, rules and on pictures.
+- The bot's nickname on the server.
+- The time zone and its label, for example "20:30 (МСК)" (Moscow time).
 
-### Функции
+### Функции (Features)
 
-Каждая функция бота — отдельный блок с переключателем. Раскройте блок, чтобы настроить детали:
+Each feature of the bot is a separate block with a switch. Expand the block to configure the details:
 
-- **Уровни** — сколько сообщений нужно на уровень;
-- **Дни рождения** — во сколько поздравлять;
-- **Заявки в состав** — через сколько дней можно подать повторно;
-- **Защита** — пороги флуда, тайм-ауты, защита от рейдов;
-- **Музыка** — ключ ВКонтакте для плейлистов;
-- **Пересылка новостей** — список каналов-источников.
+- **Levels** - how many messages are needed per level;
+- **Birthdays** - what time to send congratulations;
+- **Staff applications** - after how many days one can apply again;
+- **Protection** - flood thresholds, timeouts, raid protection;
+- **Music** - the VKontakte key for playlists;
+- **News forwarding** - the list of source channels.
 
-### Игры и отделы
+### Игры и отделы (Games and departments)
 
-Список игр для анкеты: эмодзи на кнопке, название, роль, дополнительные роли отдела. Для каждой игры бот создаёт
-категорию с каналами и роль администратора отдела. Если у игры уже есть своя категория, укажите её ID:
-бот её не перестраивает, только добавляет права администратора отдела.
+The list of games for the questionnaire: the emoji on the button, the name, the role, the department's additional
+roles. For each game the bot creates a category with channels and a department administrator role. If a game already
+has its own category, enter its ID: the bot does not rebuild it, it only adds the department administrator's rights.
 
-### Роли
+### Роли (Roles)
 
-- Названия ролей администрации и участников, роли пола.
-- Роли за сообщения, достижения с условиями.
-- Именные роли с владельцами.
-- Подсказки «кому выдавать» для админ-панели.
-- Роли других ботов, которые должны стоять ниже всех.
+- Names of the administration and member roles, gender roles.
+- Roles for messages, achievements with conditions.
+- Named roles with owners.
+- "Who to give it to" hints for the admin panel.
+- Roles of other bots that must stay below all others.
 
-### Каналы
+### Каналы (Channels)
 
-Названия всех категорий и каналов, сгруппированные по функциям. Для важных каналов можно указать ID: тогда
-канал можно переименовать в Discord, и бот всё равно его найдёт.
+Names of all categories and channels, grouped by feature. For important channels you can enter an ID: then the
+channel can be renamed in Discord and the bot will still find it.
 
-### Правила
+### Правила (Rules)
 
-Текст правил: вступление, разделы с пунктами, наказания, подпись. Подстановки:
+The text of the rules: an introduction, sections with items, punishments, a signature. Placeholders:
 
-| Подстановка | Что вставляется |
+| Placeholder | What is inserted |
 |---|---|
-| `{server}` | название сервера |
-| `{games}` | список игр |
-| `{welcome}` | ссылка на канал анкеты |
-| `{girls}`, `{boys}` | каналы 18+ |
+| `{server}` | the server name |
+| `{games}` | the list of games |
+| `{welcome}` | a link to the questionnaire channel |
+| `{girls}`, `{boys}` | the 18+ channels |
 
-Кнопка **Опубликовать в Discord** перевыкладывает правила в канале правил.
+The **Опубликовать в Discord** (Publish to Discord) button re-posts the rules in the rules channel.
 
-### Оформление
+### Оформление (Appearance)
 
-Фон, цвета и надписи карточки нового участника с живым предпросмотром. Те же цвета используются в карточках фильмов.
+The background, colors and captions of the new member card with a live preview. The same colors are used in the movie
+cards.
 
-### Компьютеры
+### Компьютеры (Computers)
 
-Режим нескольких компьютеров и хостинга. Подробнее — в [отдельном разделе](#несколько-компьютеров-и-хостинг).
+The mode of several computers and hosting. More in the [separate section](#several-computers-and-hosting).
 
-### Обслуживание
+### Обслуживание (Maintenance)
 
-- Проверка и построение сервера, публикация правил.
-- Обновления: версия кода, рассылка на другие компьютеры, проверка.
-- Резервные копии базы.
-- Автозапуск вместе с Windows, ярлык на рабочем столе, быстрый доступ к файлам.
+- Checking and building the server, publishing the rules.
+- Updates: the code version, distribution to other computers, checking.
+- Database backups.
+- Autostart with Windows, a desktop shortcut, quick access to files.
 
-### Журнал
+### Журнал (Log)
 
-Журналы бота, диспетчера и самой панели. Поиск, фильтр «Только ошибки», обновление в реальном времени.
+Logs of the bot, the dispatcher and the panel itself. Search, an "Только ошибки" (Errors only) filter, real-time
+updates.
 
-### После сохранения
+### After saving
 
-Бот применяет новые настройки после перезапуска. После **Сохранить** панель предложит **Перезапустить сейчас**.
-Если компьютеров несколько, настройки сразу уйдут и на остальные.
+The bot applies the new settings after a restart. After **Сохранить** (Save) the panel offers **Перезапустить
+сейчас** (Restart now). If there are several computers, the settings are immediately sent to the others as well.
 
 ---
 
-## Что бот создаёт на сервере
+## What the bot creates on the server
 
-Названия можно поменять в разделе **Каналы**. Если канал с таким названием уже есть, бот возьмёт его.
+Names can be changed in the **Каналы** (Channels) section. If a channel with such a name already exists, the bot uses
+it. The channel names are in Russian; the table gives translations.
 
-| Категория | Каналы |
+| Category | Channels |
 |---|---|
-| **Информация** | правила, старт (анкета), новички, новости |
-| **Общение** | общий чат, мемы; каналы 18+, если включены |
-| **Активность** | календарь, уровни, достижения, идеи, лучшее |
-| **Голосовые** | управление комнатой, «Создать канал», счётчик участников |
-| **Игра** (по категории на каждую) | новости, чат, скриншоты, «Создать канал» |
-| **Кинотеатр** | афиша, подборка, кинозал |
-| **Заявки в состав** | подать заявку, заявки, ожидание собеседования |
-| **Семья** | если включена |
-| **Админка** | админ-панель, mini-панель, мод-панель, чаты, логи, рейтинги, настройки кино |
+| **Information** | rules, start (the questionnaire), newcomers, news |
+| **Chat** | general chat, memes; 18+ channels, if enabled |
+| **Activity** | calendar, levels, achievements, ideas, best |
+| **Voice** | room control, "Создать канал" (Create channel), member counter |
+| **Game** (one per game) | news, chat, screenshots, "Создать канал" (Create channel) |
+| **Movie theater** | poster, selection, movie hall |
+| **Staff applications** | apply, applications, waiting for the interview |
+| **Family** | if enabled |
+| **Admin** | admin panel, mini-panel, moderator panel, chats, logs, ratings, movie settings |
 
-Роли: участник, новичок без анкеты, главный админ, главный модератор, администрация, модератор, роли пола, роли игр
-и администраторов отделов, уровни, достижения, именинник, киноман.
+Roles: member, newcomer without a questionnaire, chief admin, chief moderator, administration, moderator, gender
+roles, game roles and department administrators, levels, achievements, birthday person, movie buff.
 
-Права:
+Permissions:
 
-- новичок без анкеты видит только правила, канал анкеты и приветствия;
-- категорию игры видят только те, кто выбрал эту игру;
-- администратор отдела модерирует только свой отдел;
-- админку видят только администрация и главный модератор, модераторы — свою мод-панель и мод-чат.
+- a newcomer without a questionnaire sees only the rules, the questionnaire channel and the greetings;
+- a game's category is seen only by those who chose that game;
+- a department administrator moderates only their own department;
+- the admin area is seen only by the administration and the chief moderator; moderators see their own moderator panel
+  and moderator chat.
 
 ---
 
-## Несколько компьютеров и хостинг
+## Several computers and hosting
 
-Бота можно поставить на несколько компьютеров (свой, друзей — до пяти и больше) и на хостинг. Работает всегда
-**ровно одна копия**:
+The bot can be installed on several computers (yours, your friends' - up to five and more) and on a host. Exactly
+**one copy** works at any time:
 
-- выключился компьютер, на котором работал бот, — примерно через минуту бот продолжит на другом;
-- **самый свободный компьютер** (включено по умолчанию): каждый компьютер сообщает свою нагрузку. Если на
-  компьютере с ботом начали играть и он сильно загружен, а другой заметно свободнее, бот переедет туда. Переезд
-  происходит не чаще раза в 10 минут и никогда во время музыки;
-- без этого режима бот работает строго по **номеру в очереди**: №1 всегда забирает бота себе, №2 подменяет его;
-- режим **«Только по кнопке»**: такой компьютер никогда не забирает бота сам. Бот перейдёт на него, только если
-  нажать **Забрать бота сюда**;
-- база (уровни, дни рождения, фильмы), настройки и обновления переезжают вместе с ботом.
+- if the computer the bot runs on goes off, in about a minute the bot continues on another one;
+- **the freest computer** (on by default): each computer reports its load. If someone starts playing on the computer
+  with the bot and it is heavily loaded while another is noticeably freer, the bot moves there. The move happens no
+  more often than once in 10 minutes and never during music;
+- without this mode the bot works strictly by **queue number**: No. 1 always takes the bot, No. 2 stands in for it;
+- the **"Только по кнопке"** (Button only) mode: such a computer never takes the bot by itself. The bot moves to it only
+  if you click **Забрать бота сюда** (Take the bot here);
+- the database (levels, birthdays, movies), the settings and the updates move together with the bot.
 
-Всё это идёт через закрытый служебный канал `bot-sync` на вашем сервере, без сторонних сервисов.
+All this goes through the private service channel `bot-sync` on your server, without third-party services.
 
 <p align="center">
-  <img src="docs/manager_computers.png" width="88%" alt="Раздел «Компьютеры»">
+  <img src="docs/manager_computers.png" width="88%" alt="The Computers section">
 </p>
 
-**Как включить**
+**How to enable it**
 
-1. Раздел **Компьютеры** → **Включить синхронизацию**, затем согласитесь перезапустить бота.
-2. В блоке «Установщик для другого компьютера» укажите имя, тип, номер в очереди и режим, нажмите
-   **Собрать на рабочий стол**.
-3. Передайте архив на тот компьютер лично (флешка, личное сообщение): в нём ключ бота.
-4. Там распакуйте архив и запустите `УСТАНОВИТЬ.bat`. Больше ничего делать не нужно.
+1. The **Компьютеры** (Computers) section → **Включить синхронизацию** (Enable synchronization), then agree to
+   restart the bot.
+2. In the "Установщик для другого компьютера" (Installer for another computer) block enter the name, type, queue
+   number and mode, and click **Собрать на рабочий стол** (Build to desktop).
+3. Hand the archive to that computer in person (a flash drive, a private message): it contains the bot's key.
+4. There, unpack the archive and run `УСТАНОВИТЬ.bat`. Nothing else is needed.
 
-**Управлять можно с любого компьютера.** Раздел «Компьютеры» показывает все компьютеры: где работает бот, кто в
-резерве, кто не в сети и насколько загружен. Кнопки работают, где бы ни был бот:
+**You can manage from any computer.** The "Компьютеры" (Computers) section shows all computers: where the bot works,
+who is on standby, who is offline and how loaded each is. The buttons work wherever the bot is:
 
-| Кнопка | Что делает |
+| Button | What it does |
 |---|---|
-| Перезапустить бота | перезапускает бота там, где он сейчас работает |
-| Забрать бота на этот компьютер | переносит бота сюда и закрепляет: очередь и нагрузка не действуют |
-| Вернуть по приоритету | снимает закрепление |
-| Опубликовать обновление (раздел «Обслуживание») | рассылает код и настройки на все компьютеры |
+| Перезапустить бота (Restart the bot) | restarts the bot where it currently runs |
+| Забрать бота на этот компьютер (Take the bot to this computer) | moves the bot here and pins it: the queue and the load do not apply |
+| Вернуть по приоритету (Return by priority) | removes the pin |
+| Опубликовать обновление (Publish the update; "Обслуживание" (Maintenance) section) | sends the code and settings to all computers |
 
-В Discord то же самое показывает команда `/status`.
+In Discord the `/status` command shows the same.
 
-### Хостинг и Linux
+### Hosting and Linux
 
-Бот работает и без Windows: на VPS, в Docker или на хостинге с панелью для ботов. Хостинг может быть одним из
-компьютеров в очереди (например, всегда включённым №1) или единственным местом, где работает бот.
+The bot also works without Windows: on a VPS, in Docker or on a host with a bot panel. The host can be one of the
+computers in the queue (for example, an always-on No. 1) or the only place where the bot runs.
 
-В разделе **Компьютеры** выберите тип «Хостинг или сервер» и соберите архив. Внутри будет `ПРОЧТИ-ХОСТИНГ.txt`:
+In the **Компьютеры** (Computers) section choose the type "Хостинг или сервер" (Host or server) and build the archive.
+Inside is `ПРОЧТИ-ХОСТИНГ.txt` (READ-HOSTING.txt):
 
-| Вариант | Как запустить |
+| Option | How to run |
 |---|---|
-| **VPS** (Ubuntu, Debian) | распаковать и выполнить `bash install/install.sh`: скрипт поставит всё и включит автозапуск (служба `discord-bot`) |
+| **VPS** (Ubuntu, Debian) | unpack and run `bash install/install.sh`: the script installs everything and enables autostart (the `discord-bot` service) |
 | **Docker** | `docker compose up -d --build` |
-| **Хостинг с панелью** (Pterodactyl и похожие) | загрузить файлы, файл запуска `supervisor.py`, зависимости `requirements.txt` |
+| **Host with a panel** (Pterodactyl and similar) | upload the files, the startup file is `supervisor.py`, the dependencies are `requirements.txt` |
 
-Если синхронизация не включена, бот будет работать только на хостинге. На своём компьютере его тогда нужно
-остановить, иначе запустятся два бота.
+If synchronization is not enabled, the bot will work only on the host. On your own computer it then has to be stopped,
+otherwise two bots will start.
 
-Без архива тоже можно: скопируйте `.env.example` в `.env` и впишите ключ бота и ID сервера. Имя и номер в очереди
-задаются переменными окружения `HOST_NAME` и `HOST_PRIORITY`.
-
----
-
-## Команды бота
-
-Большинство функций работает кнопками в каналах: анкета, админ-панель, комнаты, кинотеатр.
-
-| Для всех | |
-|---|---|
-| `/play` `/genre` `/skip` `/pause` `/queue` `/volume` `/stop` | музыка |
-| `/room …` | своя голосовая комната: имя, лимит, закрыть, пригласить, выгнать |
-| `/rank` `/top` `/achievements` | уровень, топ, достижения |
-| `/birthday set` `/birthday list` `/birthday privacy` | дни рождения |
-| `/remind` | напоминание: `30м`, `2ч`, `1д` или `18:30` |
-
-| Для администрации | |
-|---|---|
-| `/setup` | построить или достроить сервер (то же, что в панели) |
-| `/setup-check` | показать, что `/setup` создаст, ничего не меняя |
-| `/rules` | перевыложить правила |
-| `/panels` | перевыложить панель анкеты |
-| `/dept-admin add` / `remove` | назначить или снять администратора отдела |
-| `/birthday add` / `remove` | день рождения участнику |
-| `/digest` | итоги недели прямо сейчас |
-| `/status` | где работает бот, все компьютеры |
-| `/welcome-test` | карточка приветствия на себе |
+It is also possible without the archive: copy `.env.example` to `.env` and enter the bot's key and the server ID. The
+name and the queue number are set with the environment variables `HOST_NAME` and `HOST_PRIORITY`.
 
 ---
 
-## Обновление
+## Bot commands
 
-Скачайте новый ZIP с этой страницы и скопируйте файлы в папку бота с заменой. **Не заменяйте**:
+Most features work with buttons in channels: the questionnaire, the admin panel, rooms, the movie theater.
+
+| For everyone | |
+|---|---|
+| `/play` `/genre` `/skip` `/pause` `/queue` `/volume` `/stop` | music |
+| `/room ...` | your own voice room: name, limit, lock, invite, kick |
+| `/rank` `/top` `/achievements` | level, top, achievements |
+| `/birthday set` `/birthday list` `/birthday privacy` | birthdays |
+| `/remind` | a reminder: `30м`, `2ч`, `1д` or `18:30` (minutes, hours, days) |
+
+| For the administration | |
+|---|---|
+| `/setup` | build or finish building the server (the same as in the panel) |
+| `/setup-check` | show what `/setup` will create, without changing anything |
+| `/rules` | re-post the rules |
+| `/panels` | re-post the questionnaire panel |
+| `/dept-admin add` / `remove` | appoint or remove a department administrator |
+| `/birthday add` / `remove` | a birthday for a member |
+| `/digest` | the week's summary right now |
+| `/status` | where the bot runs, all computers |
+| `/welcome-test` | the greeting card on yourself |
+
+---
+
+## Updating
+
+Download the new ZIP from this page and copy the files into the bot's folder, replacing. **Do not replace**:
 
 - `.env`, `settings.json`, `rules.json`, `host.json`;
 - `bot.db`;
-- папку `runtime`.
+- the `runtime` folder.
 
-Затем в панели: **Обзор → Перезапустить**.
+Then in the panel: **Обзор → Перезапустить** (Overview → Restart).
 
-Если компьютеров несколько, обновите один и нажмите **Обслуживание → Опубликовать обновление**:
-остальные обновятся сами в течение минуты.
+If there are several computers, update one and click **Обслуживание → Опубликовать обновление** (Maintenance →
+Publish the update): the others update themselves within a minute.
 
 ---
 
-## Если что-то не работает
+## Troubleshooting
 
-| Проблема | Что сделать |
+| Problem | What to do |
 |---|---|
-| Бот не в сети | **Обзор → Запустить**. Подробности — в разделе **Журнал** |
-| «Ключ не подходит» | На портале: Bot → **Reset Token**, вставьте новый ключ в **Подключение** |
-| Бот не видит участников или текст сообщений | Не включены Server Members Intent и Message Content Intent (шаг 1). **Подключение** показывает, какое из них выключено |
-| Бот не выдаёт роли | Роль бота должна быть выше выдаваемых ролей: Настройки сервера → Роли |
-| Нет слэш-команд | Подождите минуту после первого запуска и перезапустите Discord (Ctrl+R) |
-| Не играет музыка | Установщик ставит FFmpeg сам. Если не получилось: `winget install Gyan.FFmpeg` и перезагрузка. Путь к FFmpeg можно указать в **Функции → Музыка** |
-| Не рисуются картинки после включения без интернета | Windows (Smart App Control) иногда блокирует библиотеку картинок без сети. Перезапустите бота, когда появится интернет |
-| Ошибки бота | Бот пишет их в канал логов в админке и в **Журнал** |
+| The bot is offline | **Обзор → Запустить** (Overview → Start). Details are in the **Журнал** (Log) section |
+| "Ключ не подходит" (The key does not fit) | On the portal: Bot → **Reset Token**, paste the new key into **Подключение** (Connection) |
+| The bot does not see members or the message text | Server Members Intent and Message Content Intent are not enabled (step 1). **Подключение** (Connection) shows which of them is off |
+| The bot does not give roles | The bot's role must be above the roles it gives: Server Settings → Roles |
+| No slash commands | Wait a minute after the first start and restart Discord (Ctrl+R) |
+| Music does not play | The installer installs FFmpeg itself. If that failed: `winget install Gyan.FFmpeg` and reboot. The path to FFmpeg can be set in **Функции → Музыка** (Features → Music) |
+| Pictures are not drawn after enabling without internet | Windows (Smart App Control) sometimes blocks the image library without a network. Restart the bot when the internet is back |
+| Bot errors | The bot writes them to the log channel in the admin area and to the **Журнал** (Log) |
 
 ---
 
-## Файлы и ручная настройка
+## Files and manual setup
 
-Всё ниже меняется в панели. Файлы пригодятся для резервной копии или переноса на другой компьютер.
+Everything below is changed in the panel. The files are useful for a backup or for moving to another computer.
 
-| Файл | Что в нём |
+| File | What is in it |
 |---|---|
-| `Запуск.bat` | открывает панель управления |
-| `УСТАНОВИТЬ.bat` | установка или переустановка на этом компьютере |
-| `settings.json` | ваши настройки: только то, что отличается от `settings.example.json` |
-| `settings.example.json` | все настройки со значениями по умолчанию, не меняйте его |
-| `rules.json` | правила сервера, если вы их меняли (иначе используются `rules.example.json`) |
-| `.env` | ключ бота, ID сервера и служебные данные синхронизации — **не показывайте никому** |
-| `host.json` | имя этого компьютера, номер в очереди и режим |
-| `assets/welcome_bg.png` | ваш фон карточки нового участника |
-| `bot.db` | база: уровни, дни рождения, фильмы; копии — в `runtime/backups` |
+| `Запуск.bat` | opens the control panel |
+| `УСТАНОВИТЬ.bat` | installation or reinstallation on this computer |
+| `settings.json` | your settings: only what differs from `settings.example.json` |
+| `settings.example.json` | all settings with default values, do not change it |
+| `rules.json` | the server rules if you changed them (otherwise `rules.example.json` is used) |
+| `.env` | the bot's key, the server ID and synchronization service data - **do not show to anyone** |
+| `host.json` | this computer's name, queue number and mode |
+| `assets/welcome_bg.png` | your background of the new member card |
+| `bot.db` | the database: levels, birthdays, movies; copies are in `runtime/backups` |
 
 ---
 
-## Безопасность
+## Security
 
-- Ключ бота (`.env`) и база (`bot.db`) хранятся только на ваших компьютерах и никогда не попадают в git
-  (см. `.gitignore`).
-- Если ключ мог утечь, нажмите на портале **Reset Token** и вставьте новый ключ в панели.
-- Бот ничего не удаляет на сервере:
-  - в существующие каналы он только **добавляет** права своих ролей (новичок без анкеты, администратор
-    отдела), остальные права не трогает;
-  - полностью он настраивает только свои служебные категории: админку и созданные им категории игр.
+- The bot's key (`.env`) and the database (`bot.db`) are stored only on your computers and never get into git
+  (see `.gitignore`).
+- If the key might have leaked, click **Reset Token** on the portal and paste the new key into the panel.
+- The bot deletes nothing on the server:
+  - in existing channels it only **adds** the permissions of its own roles (newcomer without a questionnaire,
+    department administrator) and does not touch other permissions;
+  - it fully configures only its own service categories: the admin area and the game categories it created.
 
 ---
 
-## Для разработчиков
+## For developers
 
-- Бот — Python и discord.py. Точка входа — `bot.py`, функции — в `cogs/`.
-- Диспетчер нескольких компьютеров — `supervisor.py` и `sync.py`.
-- Панель управления — пакет `manager/` (Tkinter и тема sv-ttk). Устройство панели и правила оформления описаны в
-  [`manager/DEVELOPING.md`](manager/DEVELOPING.md).
-- Проверка раздела панели без запуска настоящего бота:
-  `python -m manager.devtools check <раздел>`.
-- Проверка, что каждая настройка редактируется в панели: `python -m manager.coverage`.
+- The bot is Python and discord.py. The entry point is `bot.py`, the features are in `cogs/`.
+- The multi-computer dispatcher is `supervisor.py` and `sync.py`.
+- The control panel is the `manager/` package (Tkinter and the sv-ttk theme). The panel's structure and design rules
+  are described in [`manager/DEVELOPING.md`](manager/DEVELOPING.md).
+- Checking a panel section without starting a real bot:
+  `python -m manager.devtools check <section>`.
+- Checking that every setting is editable in the panel: `python -m manager.coverage`.
 
-## Лицензия
+## License
 
-Код — [MIT](LICENSE). Шрифт Inter — [SIL Open Font License 1.1](assets/fonts/Inter-OFL.txt).
-Значки — Segoe Fluent Icons из состава Windows.
+The code is [MIT](LICENSE). The Inter font is [SIL Open Font License 1.1](assets/fonts/Inter-OFL.txt).
+The icons are Segoe Fluent Icons from Windows.
