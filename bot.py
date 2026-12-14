@@ -53,6 +53,7 @@ COGS = {
     "cogs.updates": None,
     "cogs.bot_panel": None,
     "cogs.streams": None,
+    "cogs.perm_doctor": None,
 }
 
 log = logging.getLogger("bot")
