@@ -14,12 +14,13 @@ Uwaga: interfejs samego bota (nazwy kanałów i ról, przyciski, wiadomości) je
 widzisz lub wpisujesz, zostają poniżej bez zmian, a w nawiasie podano polskie objaśnienie.
 
 <p align="center">
-  <img src="docs/manager_overview.png" width="88%" alt="Panel sterowania: przegląd">
+  <img src="docs/manager_overview.pl.png" width="88%" alt="Panel sterowania: przegląd">
 </p>
+<p align="center"><sub>Na tych zrzutach tekst panelu jest przetłumaczony; sam panel jest po rosyjsku.</sub></p>
 
 <p align="center">
-  <img src="docs/welcome.png" width="44%" alt="Karta nowego członka">
-  <img src="docs/film.png" width="44%" alt="Karta filmu w kinie">
+  <img src="docs/welcome.pl.png" width="44%" alt="Karta nowego członka">
+  <img src="docs/film.pl.png" width="44%" alt="Karta filmu w kinie">
 </p>
 
 ## Spis treści
@@ -157,7 +158,7 @@ aktualny stan.
 Motyw podąża za Windows (jasny lub ciemny); można go zmienić w sekcji "О программе" (O programie).
 
 <p align="center">
-  <img src="docs/manager_features.png" width="88%" alt="Sekcja Funkcje">
+  <img src="docs/manager_features.pl.png" width="88%" alt="Sekcja Funkcje">
 </p>
 
 ### Обзор (Przegląd)
@@ -299,7 +300,7 @@ działa dokładnie **jedna kopia**:
 Wszystko to odbywa się przez prywatny kanał serwisowy `bot-sync` na Twoim serwerze, bez usług zewnętrznych.
 
 <p align="center">
-  <img src="docs/manager_computers.png" width="88%" alt="Sekcja Komputery">
+  <img src="docs/manager_computers.pl.png" width="88%" alt="Sekcja Komputery">
 </p>
 
 **Jak to włączyć**

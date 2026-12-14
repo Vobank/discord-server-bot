@@ -9,12 +9,13 @@
 注: Bot自体のインターフェース(チャンネル名、ロール名、ボタン、メッセージ)はロシア語です。表示される、または入力するロシア語の名前は以下でもそのまま記載し、括弧内に日本語の訳を添えています。
 
 <p align="center">
-  <img src="docs/manager_overview.png" width="88%" alt="コントロールパネル: 概要">
+  <img src="docs/manager_overview.ja.png" width="88%" alt="コントロールパネル: 概要">
 </p>
+<p align="center"><sub>このスクリーンショットではパネルの文字を翻訳しています。パネル自体はロシア語です。</sub></p>
 
 <p align="center">
-  <img src="docs/welcome.png" width="44%" alt="新規メンバーカード">
-  <img src="docs/film.png" width="44%" alt="映画館の映画カード">
+  <img src="docs/welcome.ja.png" width="44%" alt="新規メンバーカード">
+  <img src="docs/film.ja.png" width="44%" alt="映画館の映画カード">
 </p>
 
 ## 目次
@@ -143,7 +144,7 @@ Windowsがない場合は、LinuxサーバーやDockerでも動きます。[ホ�
 テーマはWindowsの設定に従います(ライトまたはダーク)。"О программе" (アプリについて) セクションで変更できます。
 
 <p align="center">
-  <img src="docs/manager_features.png" width="88%" alt="「機能」セクション">
+  <img src="docs/manager_features.ja.png" width="88%" alt="「機能」セクション">
 </p>
 
 ### Обзор (概要)
@@ -271,7 +272,7 @@ Botは複数のPC(あなたのPCや友人のPCなど、5台以上でも可)と�
 これらはすべて、サーバー上の非公開サービスチャンネル `bot-sync` を通じて行われ、外部サービスは使いません。
 
 <p align="center">
-  <img src="docs/manager_computers.png" width="88%" alt="「コンピューター」セクション">
+  <img src="docs/manager_computers.ja.png" width="88%" alt="「コンピューター」セクション">
 </p>
 
 **有効にする方法**

@@ -11,12 +11,13 @@
 注意：机器人自身的界面（频道名称、角色名称、按钮、消息）是俄语的。下文中你会看到或需要输入的俄语名称均保持原样，并在括号中附上中文释义。
 
 <p align="center">
-  <img src="docs/manager_overview.png" width="88%" alt="控制面板：概览">
+  <img src="docs/manager_overview.zh-CN.png" width="88%" alt="控制面板：概览">
 </p>
+<p align="center"><sub>这些截图中的面板文字已翻译；面板本身为俄语界面。</sub></p>
 
 <p align="center">
-  <img src="docs/welcome.png" width="44%" alt="新成员卡片">
-  <img src="docs/film.png" width="44%" alt="电影院中的电影卡片">
+  <img src="docs/welcome.zh-CN.png" width="44%" alt="新成员卡片">
+  <img src="docs/film.zh-CN.png" width="44%" alt="电影院中的电影卡片">
 </p>
 
 ## 目录
@@ -153,7 +154,7 @@
 主题跟随 Windows（浅色或深色）；可在"О программе"（关于）栏目中更改。
 
 <p align="center">
-  <img src="docs/manager_features.png" width="88%" alt="“功能”栏目">
+  <img src="docs/manager_features.zh-CN.png" width="88%" alt="“功能”栏目">
 </p>
 
 ### Обзор（概览）
@@ -288,7 +289,7 @@
 这一切都通过你服务器上的私有服务频道 `bot-sync` 完成，不依赖任何第三方服务。
 
 <p align="center">
-  <img src="docs/manager_computers.png" width="88%" alt="“电脑”栏目">
+  <img src="docs/manager_computers.zh-CN.png" width="88%" alt="“电脑”栏目">
 </p>
 
 **如何启用**

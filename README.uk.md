@@ -14,12 +14,13 @@
 бачите або вводите, нижче залишено як є, а поруч у дужках дано український переклад.
 
 <p align="center">
-  <img src="docs/manager_overview.png" width="88%" alt="Панель керування: огляд">
+  <img src="docs/manager_overview.uk.png" width="88%" alt="Панель керування: огляд">
 </p>
+<p align="center"><sub>На цих знімках текст панелі перекладено; сама панель російською.</sub></p>
 
 <p align="center">
-  <img src="docs/welcome.png" width="44%" alt="Картка нового учасника">
-  <img src="docs/film.png" width="44%" alt="Картка фільму в кінотеатрі">
+  <img src="docs/welcome.uk.png" width="44%" alt="Картка нового учасника">
+  <img src="docs/film.uk.png" width="44%" alt="Картка фільму в кінотеатрі">
 </p>
 
 ## Зміст
@@ -157,7 +158,7 @@
 Тема відповідає Windows (світла або темна); її можна змінити в розділі "О программе" (Про програму).
 
 <p align="center">
-  <img src="docs/manager_features.png" width="88%" alt="Розділ «Можливості»">
+  <img src="docs/manager_features.uk.png" width="88%" alt="Розділ «Можливості»">
 </p>
 
 ### Обзор (Огляд)
@@ -299,7 +300,7 @@
 Усе це йде через приватний службовий канал `bot-sync` на вашому сервері, без сторонніх сервісів.
 
 <p align="center">
-  <img src="docs/manager_computers.png" width="88%" alt="Розділ «Комп’ютери»">
+  <img src="docs/manager_computers.uk.png" width="88%" alt="Розділ «Комп’ютери»">
 </p>
 
 **Як увімкнути**

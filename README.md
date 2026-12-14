@@ -14,8 +14,9 @@ Note: the bot's own interface (channel and role names, buttons, messages) is in 
 type are kept as they are below, with an English gloss in parentheses.
 
 <p align="center">
-  <img src="docs/manager_overview.png" width="88%" alt="Control panel: overview">
+  <img src="docs/manager_overview.en.png" width="88%" alt="Control panel: overview">
 </p>
+<p align="center"><sub>The panel's text is translated on these screenshots; the panel itself is in Russian.</sub></p>
 
 <p align="center">
   <img src="docs/welcome.png" width="44%" alt="New member card">
@@ -157,7 +158,7 @@ name is its current state.
 The theme follows Windows (light or dark); it can be changed in the "О программе" (About) section.
 
 <p align="center">
-  <img src="docs/manager_features.png" width="88%" alt="The Features section">
+  <img src="docs/manager_features.en.png" width="88%" alt="The Features section">
 </p>
 
 ### Обзор (Overview)
@@ -300,7 +301,7 @@ The bot can be installed on several computers (yours, your friends' - up to five
 All this goes through the private service channel `bot-sync` on your server, without third-party services.
 
 <p align="center">
-  <img src="docs/manager_computers.png" width="88%" alt="The Computers section">
+  <img src="docs/manager_computers.en.png" width="88%" alt="The Computers section">
 </p>
 
 **How to enable it**

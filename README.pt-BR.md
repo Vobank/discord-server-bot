@@ -13,12 +13,13 @@ Observação: a interface do próprio bot (nomes de canais e cargos, botões, me
 que você vê ou digita são mantidos como estão abaixo, com uma explicação em português entre parênteses.
 
 <p align="center">
-  <img src="docs/manager_overview.png" width="88%" alt="Painel de controle: visão geral">
+  <img src="docs/manager_overview.pt-BR.png" width="88%" alt="Painel de controle: visão geral">
 </p>
+<p align="center"><sub>Nestas capturas o texto do painel está traduzido; o painel em si é em russo.</sub></p>
 
 <p align="center">
-  <img src="docs/welcome.png" width="44%" alt="Cartão do novo membro">
-  <img src="docs/film.png" width="44%" alt="Cartão de filme no cinema">
+  <img src="docs/welcome.pt-BR.png" width="44%" alt="Cartão do novo membro">
+  <img src="docs/film.pt-BR.png" width="44%" alt="Cartão de filme no cinema">
 </p>
 
 ## Sumário
@@ -156,7 +157,7 @@ do bot, aparece o estado atual dele.
 O tema acompanha o Windows (claro ou escuro); pode ser alterado na seção "О программе" (Sobre).
 
 <p align="center">
-  <img src="docs/manager_features.png" width="88%" alt="A seção Recursos">
+  <img src="docs/manager_features.pt-BR.png" width="88%" alt="A seção Recursos">
 </p>
 
 ### Обзор (Visão geral)
@@ -301,7 +302,7 @@ Exatamente **uma cópia** funciona a cada momento:
 Tudo isso passa pelo canal de serviço privado `bot-sync` do seu servidor, sem serviços de terceiros.
 
 <p align="center">
-  <img src="docs/manager_computers.png" width="88%" alt="A seção Computadores">
+  <img src="docs/manager_computers.pt-BR.png" width="88%" alt="A seção Computadores">
 </p>
 
 **Como ativar**

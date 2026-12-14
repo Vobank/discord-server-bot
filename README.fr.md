@@ -15,12 +15,13 @@ Remarque : l'interface du bot elle-même (noms des salons et des rôles, boutons
 que vous voyez ou saisissez sont conservés tels quels ci-dessous, avec une explication en français entre parenthèses.
 
 <p align="center">
-  <img src="docs/manager_overview.png" width="88%" alt="Panneau de contrôle : vue d'ensemble">
+  <img src="docs/manager_overview.fr.png" width="88%" alt="Panneau de contrôle : vue d'ensemble">
 </p>
+<p align="center"><sub>Sur ces captures, le texte du panneau est traduit ; le panneau lui-même est en russe.</sub></p>
 
 <p align="center">
-  <img src="docs/welcome.png" width="44%" alt="Carte du nouveau membre">
-  <img src="docs/film.png" width="44%" alt="Carte de film dans le cinéma">
+  <img src="docs/welcome.fr.png" width="44%" alt="Carte du nouveau membre">
+  <img src="docs/film.fr.png" width="44%" alt="Carte de film dans le cinéma">
 </p>
 
 ## Sommaire
@@ -159,7 +160,7 @@ du bot figure son état actuel.
 Le thème suit Windows (clair ou sombre) ; on peut le changer dans la section "О программе" (À propos).
 
 <p align="center">
-  <img src="docs/manager_features.png" width="88%" alt="La section Fonctionnalités">
+  <img src="docs/manager_features.fr.png" width="88%" alt="La section Fonctionnalités">
 </p>
 
 ### Обзор (Vue d'ensemble)
@@ -306,7 +307,7 @@ hébergeur. À tout instant, exactement **une copie** fonctionne :
 Tout cela passe par le salon de service privé `bot-sync` de votre serveur, sans services tiers.
 
 <p align="center">
-  <img src="docs/manager_computers.png" width="88%" alt="La section Ordinateurs">
+  <img src="docs/manager_computers.fr.png" width="88%" alt="La section Ordinateurs">
 </p>
 
 **Comment l'activer**
