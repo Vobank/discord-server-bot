@@ -41,3 +41,35 @@ def test_track_position_tracks_pause():
     st.paused()
     st.paused_at = st.started + 12
     assert 41.5 < st.position() < 42.5
+
+
+def test_search_skips_drm_soundcloud_and_hidden_vk_tracks(monkeypatch):
+    import contextlib
+
+    class FakeYDL:
+        def __init__(self, opts):
+            self.opts = opts
+
+        def extract_info(self, target, download=False):
+            if target.startswith("ytsearch"):
+                raise yt_dlp.utils.DownloadError("Sign in to confirm you're not a bot")
+            assert self.opts.get("ignoreerrors"), "SoundCloud ищем без падения на DRM"
+            return {"entries": [None, {"title": "Song", "webpage_url": "https://soundcloud.com/a/song",
+                                       "url": "https://cdn/song.mp3", "formats": [{}]}]}
+
+    @contextlib.contextmanager
+    def fake_dl(opts):
+        yield FakeYDL(opts)
+
+    monkeypatch.setattr(music, "youtube_dl", fake_dl)
+    monkeypatch.setattr(music, "_yt_blocked_until", 0.0)
+    monkeypatch.setattr(vk_music, "ready", lambda: True)
+    monkeypatch.setattr(vk_music, "search", lambda q, count=1: [
+        {"artist": "A", "title": "Hidden", "duration": 1, "cover": None, "id": "1_1", "url": None}])
+    _, tracks = music.resolve("song")
+    assert [t.title for t in tracks] == ["Song"]          # скрытый трек ВК пропущен, DRM на SoundCloud тоже
+    monkeypatch.setattr(vk_music, "search", lambda q, count=1: [
+        {"artist": "A", "title": "Hidden", "duration": 1, "cover": None, "id": "1_1", "url": None},
+        {"artist": "B", "title": "Open", "duration": 2, "cover": None, "id": "1_2", "url": "https://vk/a.mp3"}])
+    _, tracks = music.resolve("song")
+    assert tracks[0].stream_url == "https://vk/a.mp3"   # из ВК — первый, который можно проиграть

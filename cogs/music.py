@@ -59,7 +59,8 @@ YT_PAUSE = 60 * 60
 _yt_blocked_until = 0.0
 
 # Где искать по названию — по очереди, пока не найдётся
-SEARCH_SOURCES = [("YouTube", "ytsearch1:"), ("SoundCloud", "scsearch1:")]
+# SoundCloud: первые результаты часто под DRM — берём несколько и играем первый открывшийся
+SEARCH_SOURCES = [("YouTube", "ytsearch1:"), ("SoundCloud", "scsearch3:")]
 
 
 def bot_check(e: Exception) -> bool:
@@ -113,6 +114,8 @@ LOOP_NAMES = {"off": "выкл", "track": "🔂 трек", "queue": "🔁 оче
 
 
 YDL_LIST_OPTS = {**YDL_OPTS, "extract_flat": "in_playlist"}  # плейлисты: только список, без загрузки
+# поиск на SoundCloud: результат под DRM не роняет весь поиск, а просто пропускается
+SC_OPTS = {**YDL_OPTS, "ignoreerrors": True}
 
 
 @contextlib.contextmanager
@@ -202,7 +205,7 @@ class Track:
         targets = [self.page_url] if self.page_url else []
         targets += [p + name for _, p in search_order()] if name else []
         error = None
-        with youtube_dl(YDL_OPTS) as ydl:
+        with youtube_dl(YDL_OPTS) as ydl, youtube_dl(SC_OPTS) as sc:
             for target in targets:
                 if target.startswith("vk:"):  # ВК ищем через его API, yt-dlp так не умеет
                     if not vk_music.ready():
@@ -220,7 +223,7 @@ class Track:
                         return
                     continue
                 try:
-                    info = ydl.extract_info(target, download=False)
+                    info = (sc if target.startswith("scsearch") else ydl).extract_info(target, download=False)
                 except yt_dlp.utils.DownloadError as e:
                     log.warning("Не удалось открыть %s: %s", target, e)
                     note_yt_error(e)
@@ -285,19 +288,20 @@ def resolve(query: str) -> tuple[str | None, list[Track]]:
             return info.get("title") or "Плейлист", tracks
         return None, [_to_track(info, source)]
 
-    with youtube_dl(YDL_OPTS) as ydl:
+    with youtube_dl(YDL_OPTS) as ydl, youtube_dl(SC_OPTS) as sc:
         for name, prefix in search_order():
             if prefix == "vk:":
                 try:
-                    items = vk_music.search(query)
+                    items = vk_music.search(query, count=5)
                 except (vk_music.VKError, OSError, ValueError) as e:
                     log.warning("Поиск в ВК не удался: %s", e)
                     continue
-                if items:
-                    return None, [vk_track(items[0])]
+                # ВК прячет звук у части треков — берём первый, который можно проиграть
+                if item := next((i for i in items if i["url"]), None):
+                    return None, [vk_track(item)]
                 continue
             try:
-                info = ydl.extract_info(prefix + query, download=False)
+                info = (sc if prefix.startswith("scsearch") else ydl).extract_info(prefix + query, download=False)
             except yt_dlp.utils.DownloadError as e:
                 log.warning("Поиск в %s не удался: %s", name, e)
                 note_yt_error(e)
