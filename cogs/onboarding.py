@@ -4,7 +4,9 @@
 /reonboard — «все заново»: все, кроме администрации, снова получают 🔒 и проходят анкету (дату рождения —
 только если в ней нет года; игры — все), сервер откроется после неё."""
 import asyncio
+import datetime
 import logging
+import time
 
 import discord
 from discord import app_commands
@@ -14,7 +16,7 @@ import config
 import db
 from cogs.adult_channels import sync_member
 from cogs.birthdays import MONTHS, save_birthday, set_public, validate
-from utils import (DEPT_ROLE_NAMES, GENDER_NAMES, finish_if_complete, is_pending, rules_channel, set_stash,
+from utils import (DEPT_ROLE_NAMES, GENDER_NAMES, finish_if_complete, has_birthday, is_pending, rules_channel, set_stash,
                    stashed_roles)
 
 log = logging.getLogger(__name__)
@@ -412,6 +414,70 @@ async def post_panels(bot: commands.Bot, channel: discord.TextChannel):
     await channel.send(embed=welcome, view=StartView())
 
 
+# ---------- вернулся на сервер: роли назад, анкету заново не проходить ----------
+# Права, которые бот сам обратно не выдаёт: такие роли возвращает администрация вручную.
+RISKY = ("administrator", "manage_guild", "manage_roles", "manage_channels", "ban_members", "kick_members",
+         "moderate_members", "manage_messages", "manage_webhooks", "mention_everyone", "manage_nicknames",
+         "manage_threads", "manage_events", "manage_expressions", "view_audit_log", "mute_members",
+         "deafen_members", "move_members")
+
+
+def returnable(role: discord.Role, me: discord.Member) -> bool:
+    """Можно ли вернуть роль автоматически: обычная, ниже роли бота, без опасных прав."""
+    return (not role.is_default() and not role.managed and role < me.top_role
+            and role.name != config.ROLE_PENDING and not any(getattr(role.permissions, p) for p in RISKY))
+
+
+KEEP_DAYS = 180  # дольше роли ушедших не храним
+
+
+async def was_kicked(member: discord.Member) -> bool:
+    """Ушёл сам или его выгнали: в журнале аудита есть свежий кик. Нет права смотреть журнал — считаем, что сам."""
+    since = discord.utils.utcnow() - datetime.timedelta(minutes=1)
+    try:
+        async for entry in member.guild.audit_logs(limit=10, action=discord.AuditLogAction.kick, after=since):
+            if entry.target and entry.target.id == member.id:
+                return True
+    except discord.HTTPException:
+        pass
+    return False
+
+
+async def remember_roles(member: discord.Member):
+    """Запомнить роли ушедшего, если он заполнил анкету. Выгнанным и забаненным не запоминаем: вернутся —
+    пройдут анкету заново."""
+    await db.execute("DELETE FROM left_roles WHERE left_at<?", (int(time.time()) - KEEP_DAYS * 86400,))
+    if is_pending(member) or not await has_birthday(member):
+        return
+    try:
+        await member.guild.fetch_ban(member)
+        return
+    except discord.NotFound:
+        pass
+    except discord.HTTPException:
+        pass  # нет права смотреть баны — запоминаем как обычно
+    if await was_kicked(member):
+        return
+    roles = [r.id for r in member.roles if not r.is_default() and not r.managed]
+    await db.execute("INSERT OR REPLACE INTO left_roles (guild_id, user_id, roles, completed, left_at) "
+                     "VALUES (?,?,?,1,?)", (member.guild.id, member.id, ",".join(map(str, roles)), int(time.time())))
+
+
+async def restore_roles(member: discord.Member) -> list[discord.Role] | None:
+    """Вернуть роли тому, кто уже заполнял анкету. None — вернуть нечего (новичок или анкета не была заполнена)."""
+    row = await db.fetchone("SELECT roles, completed FROM left_roles WHERE guild_id=? AND user_id=?",
+                            (member.guild.id, member.id))
+    if not row or not row[1]:
+        return None
+    me = member.guild.me
+    roles = [r for rid in filter(None, row[0].split(",")) if (r := member.guild.get_role(int(rid)))
+             and returnable(r, me) and r not in member.roles]
+    if roles:  # сбой Discord — запись остаётся, вернём при следующем входе
+        await member.add_roles(*roles, reason="Вернулся на сервер — анкета уже заполнена")
+    await db.execute("DELETE FROM left_roles WHERE guild_id=? AND user_id=?", (member.guild.id, member.id))
+    return roles or None  # вернуть нечего (роли удалены или все «опасные») — пусть проходит анкету
+
+
 class Onboarding(commands.Cog):
     def __init__(self, bot: commands.Bot):
         self.bot = bot
@@ -424,8 +490,20 @@ class Onboarding(commands.Cog):
         """Новичок получает 🔒 Анкета — видит только старт и правила, пока не заполнит анкету."""
         if member.bot or config.is_ghost(member):
             return
+        try:
+            restored = await restore_roles(member)
+        except discord.HTTPException:
+            log.exception("Не получилось вернуть роли %s", member)
+            restored = None
+        if restored is not None:  # анкету он уже заполнял — сразу открываем сервер
+            try:
+                await member.send(f"👋 С возвращением на **{member.guild.name}**! Анкету ты уже заполнял — "
+                                  f"вернул твои роли: {', '.join(r.name for r in restored)}.")
+            except discord.HTTPException:
+                pass
+            return
         pending = discord.utils.get(member.guild.roles, name=config.ROLE_PENDING)
-        for key in ("games_ok", "bday_ok"):  # перезаход — анкету проходить заново, все 3 шага
+        for key in ("games_ok", "bday_ok"):  # новичок или анкету не закончил — проходить заново, все 3 шага
             await db.set_setting(member.guild.id, f"{key}:{member.id}", "")
         await db.execute("DELETE FROM settings WHERE guild_id=? AND key=?", (member.guild.id, f"wiz_games:{member.id}"))
         try:
@@ -442,6 +520,12 @@ class Onboarding(commands.Cog):
                                   "это меньше минуты.")
             except discord.HTTPException:
                 pass
+
+    @commands.Cog.listener()
+    async def on_member_remove(self, member: discord.Member):
+        """Ушёл с сервера — запоминаем роли: вернётся — получит их обратно без анкеты."""
+        if not member.bot and not config.is_ghost(member):
+            await remember_roles(member)
 
     @commands.Cog.listener()
     async def on_ready(self):
