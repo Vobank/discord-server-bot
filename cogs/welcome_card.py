@@ -27,7 +27,7 @@ FONT_REG = next((p for p in (r"C:\Windows\Fonts\segoeui.ttf", r"C:\Windows\Fonts
 ACCENT, ACCENT2 = config.ACCENT, config.ACCENT2  # цвета из настроек (theme)
 # Надписи, зашитые в картинку (заголовок и подзаголовок — в настройках theme). tools/make_screenshots.py
 # подменяет их, чтобы нарисовать английские скриншоты для README.
-LABELS = {"member_no": "ты {n}-й участник", "member_tag": "УЧАСТНИК #{n}"}
+LABELS = {"greeting": "{title}, {name}!", "member_no": "ты {n}-й участник", "member_tag": "УЧАСТНИК #{n}"}
 
 
 def font(path, size):
@@ -117,7 +117,7 @@ def render_frame(avatar: bytes, name: str, number: int, server: str) -> bytes:
     centered(d, (184, 314, 485, 350), name, "Bold", 26, white)
     centered(d, (284, 369, 432, 395), f"{number:04d}", "Bold", 22, blue, pad=4)
     title = config.THEME["welcome_title"].capitalize().rstrip("!")
-    text, f = fit(d, f"{title}, {name}!", "Bold", 36, 1362 - 568 - 48)
+    text, f = fit(d, LABELS["greeting"].format(title=title, name=name), "Bold", 36, 1362 - 568 - 48)
     d.text((592, 222), text, font=f, fill=white)
     sub = config.THEME["welcome_subtitle"].replace("{server}", server)
     text, f = fit(d, f"{sub[:1].upper()}{sub[1:]} · " + LABELS["member_no"].format(n=number), "Medium", 26, 1362 - 568 - 48)

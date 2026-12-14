@@ -11,12 +11,13 @@
 참고: 봇 자체의 인터페이스(채널과 역할 이름, 버튼, 메시지)는 러시아어입니다. 화면에 보이거나 직접 입력해야 하는 러시아어 이름은 아래에서 원문 그대로 표기하고, 괄호 안에 한국어 설명을 덧붙입니다.
 
 <p align="center">
-  <img src="docs/manager_overview.png" width="88%" alt="제어판: 개요">
+  <img src="docs/manager_overview.ko.png" width="88%" alt="제어판: 개요">
 </p>
+<p align="center"><sub>이 스크린샷의 패널 문구는 번역된 것이며, 실제 패널은 러시아어입니다.</sub></p>
 
 <p align="center">
-  <img src="docs/welcome.png" width="44%" alt="신규 멤버 카드">
-  <img src="docs/film.png" width="44%" alt="영화관의 영화 카드">
+  <img src="docs/welcome.ko.png" width="44%" alt="신규 멤버 카드">
+  <img src="docs/film.ko.png" width="44%" alt="영화관의 영화 카드">
 </p>
 
 ## 목차
@@ -153,7 +154,7 @@ Windows가 없나요? 봇은 Linux 서버나 Docker에서도 실행됩니다. [�
 테마는 Windows 설정(라이트 또는 다크)을 따르며, "О программе"(정보) 섹션에서 바꿀 수 있습니다.
 
 <p align="center">
-  <img src="docs/manager_features.png" width="88%" alt="기능 섹션">
+  <img src="docs/manager_features.ko.png" width="88%" alt="기능 섹션">
 </p>
 
 ### Обзор(개요)
@@ -292,7 +293,7 @@ Discord에서 채널 이름을 바꿔도 봇이 계속 찾을 수 있습니다.
 이 모든 것은 서버의 비공개 서비스 채널 `bot-sync`를 통해 이루어지며 외부 서비스는 사용하지 않습니다.
 
 <p align="center">
-  <img src="docs/manager_computers.png" width="88%" alt="컴퓨터 섹션">
+  <img src="docs/manager_computers.ko.png" width="88%" alt="컴퓨터 섹션">
 </p>
 
 **활성화 방법**

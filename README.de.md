@@ -14,12 +14,13 @@ Hinweis: Die Oberfläche des Bots (Kanal- und Rollennamen, Schaltflächen, Nachr
 Namen, die du siehst oder eingibst, bleiben unten unverändert, mit einer deutschen Erklärung in Klammern.
 
 <p align="center">
-  <img src="docs/manager_overview.png" width="88%" alt="Kontrollpanel: Übersicht">
+  <img src="docs/manager_overview.de.png" width="88%" alt="Kontrollpanel: Übersicht">
 </p>
+<p align="center"><sub>Auf diesen Screenshots ist der Text des Kontrollpanels übersetzt; das Panel selbst ist auf Russisch.</sub></p>
 
 <p align="center">
-  <img src="docs/welcome.png" width="44%" alt="Begrüßungskarte für neue Mitglieder">
-  <img src="docs/film.png" width="44%" alt="Filmkarte im Kino">
+  <img src="docs/welcome.de.png" width="44%" alt="Begrüßungskarte für neue Mitglieder">
+  <img src="docs/film.de.png" width="44%" alt="Filmkarte im Kino">
 </p>
 
 ## Inhalt
@@ -160,7 +161,7 @@ dem Namen des Bots steht sein aktueller Zustand.
 Das Design folgt Windows (hell oder dunkel); es lässt sich im Bereich "О программе" (Über) ändern.
 
 <p align="center">
-  <img src="docs/manager_features.png" width="88%" alt="Der Bereich Funktionen">
+  <img src="docs/manager_features.de.png" width="88%" alt="Der Bereich Funktionen">
 </p>
 
 ### Обзор (Übersicht)
@@ -308,7 +309,7 @@ auf einem Host. Zu jedem Zeitpunkt läuft genau **eine Kopie**:
 All das läuft über den privaten Service-Kanal `bot-sync` auf deinem Server, ohne Dienste von Drittanbietern.
 
 <p align="center">
-  <img src="docs/manager_computers.png" width="88%" alt="Der Bereich Computer">
+  <img src="docs/manager_computers.de.png" width="88%" alt="Der Bereich Computer">
 </p>
 
 **So aktivierst du es**

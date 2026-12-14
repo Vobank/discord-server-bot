@@ -14,12 +14,13 @@ Not: botun kendi arayüzü (kanal ve rol adları, düğmeler, mesajlar) Rusçad�
 aşağıda olduğu gibi bırakılmıştır, yanlarında parantez içinde Türkçe karşılıkları verilmiştir.
 
 <p align="center">
-  <img src="docs/manager_overview.png" width="88%" alt="Kontrol paneli: genel bakış">
+  <img src="docs/manager_overview.tr.png" width="88%" alt="Kontrol paneli: genel bakış">
 </p>
+<p align="center"><sub>Bu ekran görüntülerinde panelin metni çevrilmiştir; panelin kendisi Rusçadır.</sub></p>
 
 <p align="center">
-  <img src="docs/welcome.png" width="44%" alt="Yeni üye kartı">
-  <img src="docs/film.png" width="44%" alt="Sinema salonunda film kartı">
+  <img src="docs/welcome.tr.png" width="44%" alt="Yeni üye kartı">
+  <img src="docs/film.tr.png" width="44%" alt="Sinema salonunda film kartı">
 </p>
 
 ## İçindekiler
@@ -158,7 +159,7 @@ Panel, masaüstü kısayoluyla veya `Запуск.bat` dosyasıyla açılır. B�
 Tema Windows'u izler (açık veya koyu); "О программе" (Hakkında) bölümünden değiştirilebilir.
 
 <p align="center">
-  <img src="docs/manager_features.png" width="88%" alt="Özellikler bölümü">
+  <img src="docs/manager_features.tr.png" width="88%" alt="Özellikler bölümü">
 </p>
 
 ### Обзор (Genel bakış)
@@ -302,7 +303,7 @@ olarak **tek bir kopya** çalışır:
 Bunların hepsi sunucunuzdaki özel `bot-sync` servis kanalı üzerinden, üçüncü taraf hizmetler olmadan çalışır.
 
 <p align="center">
-  <img src="docs/manager_computers.png" width="88%" alt="Bilgisayarlar bölümü">
+  <img src="docs/manager_computers.tr.png" width="88%" alt="Bilgisayarlar bölümü">
 </p>
 
 **Nasıl etkinleştirilir**

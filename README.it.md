@@ -13,12 +13,13 @@ Nota: l'interfaccia del bot (nomi di canali e ruoli, pulsanti, messaggi) è in r
 restano invariati qui sotto, con una spiegazione in italiano tra parentesi.
 
 <p align="center">
-  <img src="docs/manager_overview.png" width="88%" alt="Pannello di controllo: panoramica">
+  <img src="docs/manager_overview.it.png" width="88%" alt="Pannello di controllo: panoramica">
 </p>
+<p align="center"><sub>In questi screenshot il testo del pannello è tradotto; il pannello vero e proprio è in russo.</sub></p>
 
 <p align="center">
-  <img src="docs/welcome.png" width="44%" alt="Scheda del nuovo membro">
-  <img src="docs/film.png" width="44%" alt="Scheda del film nel cinema">
+  <img src="docs/welcome.it.png" width="44%" alt="Scheda del nuovo membro">
+  <img src="docs/film.it.png" width="44%" alt="Scheda del film nel cinema">
 </p>
 
 ## Indice
@@ -157,7 +158,7 @@ nome del bot c'è il suo stato attuale.
 Il tema segue Windows (chiaro o scuro); si può cambiare nella sezione "О программе" (Informazioni).
 
 <p align="center">
-  <img src="docs/manager_features.png" width="88%" alt="La sezione Funzionalità">
+  <img src="docs/manager_features.it.png" width="88%" alt="La sezione Funzionalità">
 </p>
 
 ### Обзор (Panoramica)
@@ -303,7 +304,7 @@ ogni momento funziona esattamente **una copia**:
 Tutto questo passa dal canale di servizio privato `bot-sync` sul tuo server, senza servizi di terze parti.
 
 <p align="center">
-  <img src="docs/manager_computers.png" width="88%" alt="La sezione Computer">
+  <img src="docs/manager_computers.it.png" width="88%" alt="La sezione Computer">
 </p>
 
 **Come attivarlo**

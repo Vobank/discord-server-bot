@@ -13,12 +13,13 @@ Nota: la interfaz del propio bot (nombres de canales y roles, botones, mensajes)
 ves o escribes se mantienen tal cual aparecen más abajo, con una glosa en español entre paréntesis.
 
 <p align="center">
-  <img src="docs/manager_overview.png" width="88%" alt="Panel de control: resumen">
+  <img src="docs/manager_overview.es.png" width="88%" alt="Panel de control: resumen">
 </p>
+<p align="center"><sub>En estas capturas el texto del panel está traducido; el panel en sí está en ruso.</sub></p>
 
 <p align="center">
-  <img src="docs/welcome.png" width="44%" alt="Tarjeta del nuevo miembro">
-  <img src="docs/film.png" width="44%" alt="Tarjeta de película en el cine">
+  <img src="docs/welcome.es.png" width="44%" alt="Tarjeta del nuevo miembro">
+  <img src="docs/film.es.png" width="44%" alt="Tarjeta de película en el cine">
 </p>
 
 ## Contenido
@@ -157,7 +158,7 @@ izquierda y, bajo el nombre del bot, aparece su estado actual.
 El tema sigue a Windows (claro u oscuro); se puede cambiar en la sección "О программе" (Acerca de).
 
 <p align="center">
-  <img src="docs/manager_features.png" width="88%" alt="La sección Funciones">
+  <img src="docs/manager_features.es.png" width="88%" alt="La sección Funciones">
 </p>
 
 ### Обзор (Resumen)
@@ -304,7 +305,7 @@ El bot se puede instalar en varios equipos (el tuyo, los de tus amigos: hasta ci
 Todo esto pasa por el canal de servicio privado `bot-sync` de tu servidor, sin servicios de terceros.
 
 <p align="center">
-  <img src="docs/manager_computers.png" width="88%" alt="La sección Equipos">
+  <img src="docs/manager_computers.es.png" width="88%" alt="La sección Equipos">
 </p>
 
 **Cómo activarlo**
