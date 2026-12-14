@@ -120,6 +120,10 @@ CREATE TABLE IF NOT EXISTS contract_members (
     contract_id INTEGER, user_id INTEGER, bills INTEGER DEFAULT 0, joined_at INTEGER,
     PRIMARY KEY (contract_id, user_id)
 );
+CREATE TABLE IF NOT EXISTS left_roles (
+    guild_id INTEGER, user_id INTEGER, roles TEXT, completed INTEGER DEFAULT 0, left_at INTEGER,
+    PRIMARY KEY (guild_id, user_id)
+);
 CREATE TABLE IF NOT EXISTS song_picks (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     guild_id INTEGER, title TEXT, url TEXT, duration INTEGER, thumbnail TEXT, author TEXT,
