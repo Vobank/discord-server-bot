@@ -1,107 +1,115 @@
-# Кинозал — фильмы прямо в Discord
+# Cinema Hall: movies right inside Discord
 
-Свой плеер внутри голосового канала, как встроенное «Смотрим вместе», только для любых фильмов по ссылке.
+**English** | [Русский](README.ru.md)
 
-- Все в канале смотрят одно и то же место фильма.
-- Пауза и перемотка у одного происходят у всех.
-- Работает на компьютере и на телефоне.
+Your own player inside a voice channel, like the built-in "Watch Together", but for any movie available by link.
 
-Фильмы берутся по ссылке:
+- Everyone in the channel watches the same spot in the movie.
+- Pause and seek by one viewer apply to everyone.
+- Works on desktop and on mobile.
 
-- прямая ссылка на файл MP4 или WebM;
-- публичная ссылка на файл на **Яндекс Диске** (там бесплатно 5–10 ГБ).
+Movies are loaded by link:
 
-Кинозал работает бесплатно на Cloudflare Workers: банковская карта не нужна.
+- a direct link to an MP4 or WebM file;
+- a public link to a file on **Yandex Disk** (it gives 5-10 GB for free).
 
-> Показывайте только фильмы, на которые у вас есть права: свои записи, фильмы в общественном достоянии и т.п.
+The cinema hall runs for free on Cloudflare Workers: no bank card needed.
 
-## Как пользоваться
+> Only show movies you have the rights to: your own recordings, public-domain films, and so on.
 
-Есть два способа:
+Note: the bot's own interface is in Russian. Russian names that you see or type are kept as they are below, with an
+English gloss in parentheses.
 
-- **Сеанс по расписанию.** В Discord откройте настройки кинотеатра → «Добавить сеанс» и вставьте ссылку на видеофайл
-  или Яндекс Диск. Когда сеанс начнётся, бот напишет в афишу с кнопкой **«Смотреть в кинозале»**.
-- **Прямо сейчас.** Зайдите в голосовой канал и напишите `/kinozal ссылка`.
+## How to use
 
-Ссылки на YouTube по-прежнему открываются во встроенном «Смотрим вместе».
+There are two ways:
 
-Внутри кинозала любой зритель может вставить ссылку на другой фильм: кнопка «Сменить фильм».
+- **Scheduled screening.** In Discord, open the cinema settings → "Добавить сеанс" (Add screening) and paste a link
+  to a video file or Yandex Disk. When the screening starts, the bot posts to the poster channel with a
+  **«Смотреть в кинозале»** (Watch in the cinema hall) button.
+- **Right now.** Join a voice channel and type `/kinozal link`.
 
-## Установка (один раз, около 15 минут)
+YouTube links still open in the built-in "Watch Together".
 
-### 1. Аккаунт Cloudflare
+Inside the cinema hall, any viewer can paste a link to another movie with the «Сменить фильм» (Change movie) button.
 
-Зарегистрируйтесь на [dash.cloudflare.com/sign-up](https://dash.cloudflare.com/sign-up). Это бесплатно.
+## Setup (once, about 15 minutes)
 
-### 2. Развернуть кинозал
+### 1. Cloudflare account
 
-Нужен Node.js (`winget install OpenJS.NodeJS.LTS`). В папке `cinema`:
+Sign up at [dash.cloudflare.com/sign-up](https://dash.cloudflare.com/sign-up). It is free.
 
-1. Установите зависимости:
+### 2. Deploy the cinema hall
+
+You need Node.js (`winget install OpenJS.NodeJS.LTS`). In the `cinema` folder:
+
+1. Install the dependencies:
    ```
    npm install
    ```
-2. Войдите в Cloudflare — откроется браузер, нажмите «Allow»:
+2. Log in to Cloudflare. A browser opens; click "Allow":
    ```
    npx wrangler login
    ```
-3. В файле `wrangler.toml` впишите в `CLIENT_ID` Application ID бота
-   (Developer Portal → ваше приложение → General Information).
-4. Задайте секрет — придумайте длинный пароль из латинских букв и цифр:
+3. In `wrangler.toml`, set `CLIENT_ID` to the bot's Application ID
+   (Developer Portal → your application → General Information).
+4. Set the secret. Make up a long password of Latin letters and digits:
    ```
    npx wrangler secret put KINOZAL_SECRET
    ```
-5. Опубликуйте кинозал:
+5. Publish the cinema hall:
    ```
    npx wrangler deploy
    ```
 
-В конце появится адрес вида `https://kinozal.<имя>.workers.dev` — это адрес кинозала.
+At the end you get an address like `https://kinozal.<name>.workers.dev`. This is the cinema hall's address.
 
-### 3. Включить кинозал в Discord
+### 3. Enable the cinema hall in Discord
 
-[Developer Portal](https://discord.com/developers/applications) → приложение бота:
+[Developer Portal](https://discord.com/developers/applications) → the bot's application:
 
-1. **Activities → Settings**: включите **Enable Activities**.
-2. **Activities → URL Mappings**: в строке **Root Mapping** (префикс `/`) укажите адрес кинозала без `https://`,
-   например `kinozal.имя.workers.dev`. Нажмите **Save**.
+1. **Activities → Settings**: turn on **Enable Activities**.
+2. **Activities → URL Mappings**: in the **Root Mapping** row (prefix `/`), enter the cinema hall's address without
+   `https://`, for example `kinozal.name.workers.dev`. Click **Save**.
 
-### 4. Подключить к боту
+### 4. Connect it to the bot
 
-Панель управления → **Функции → Кинотеатр**:
+Control panel → **Функции → Кинотеатр** (Features → Cinema):
 
-1. Впишите **Адрес кинозала** и **Ключ кинозала** (тот же секрет, что в шаге 2).
-2. Нажмите **Сохранить**, затем **Перезапустить сейчас**.
+1. Fill in **Адрес кинозала** (Cinema hall address) and **Ключ кинозала** (Cinema hall key; the same secret as in
+   step 2).
+2. Click **Сохранить** (Save), then **Перезапустить сейчас** (Restart now).
 
-## ИИ (по желанию)
+## AI (optional)
 
-Через этот же сервер работает ИИ бота: угадывает песню по описанию или строчке, заполняет год, страну и
-описание фильма, ищет постер в Википедии и рисует обложку, если постера нет.
+The bot's AI runs through the same server: it guesses a song from a description or a line of lyrics, fills in a
+movie's year, country and description, looks up a poster on Wikipedia, and draws a cover if there is no poster.
 
-- **Обложки** рисует бесплатный Workers AI Cloudflare. Настраивать ничего не нужно.
-- **Текст** пишет Gemini от Google. Нужен бесплатный ключ:
-  1. Откройте [aistudio.google.com/apikey](https://aistudio.google.com/apikey) и нажмите **Create API key**.
-  2. В папке `cinema` выполните и вставьте ключ:
+- **Covers** are drawn by Cloudflare's free Workers AI. Nothing to configure.
+- **Text** is written by Google's Gemini. You need a free key:
+  1. Open [aistudio.google.com/apikey](https://aistudio.google.com/apikey) and click **Create API key**.
+  2. In the `cinema` folder, run this and paste the key:
      ```
      npx wrangler secret put GEMINI_API_KEY
      ```
 
-Google не даёт доступ к Gemini из России, поэтому сервер обращается к нему из Западной Европы. Боту на компьютере
-в России это не мешает. Ключ хранится только на сервере Cloudflare, на компьютерах с ботом его нет.
+Google does not allow access to Gemini from Russia, so the server calls it from Western Europe. This does not affect
+a bot running on a computer in Russia. The key is stored only on the Cloudflare server, not on the computers running
+the bot.
 
-## Если не работает
+## Troubleshooting
 
-| Проблема | Что сделать |
+| Problem | What to do |
 |---|---|
-| Кнопка «Смотреть в кинозале» не появляется | Проверьте адрес и ключ в панели. Ссылка в сеансе должна быть не на YouTube |
-| Кинозал открывается, но видео нет | Нужен MP4 (H.264) или WebM. Ссылка Яндекс Диска должна быть публичной и вести на файл, а не на папку |
-| «Не удалось открыть кинозал» | В Developer Portal не включены Activities или не задан Root Mapping |
-| Нет звука | Нажмите на видео: браузер включает звук только после нажатия |
+| The «Смотреть в кинозале» (Watch in the cinema hall) button does not appear | Check the address and key in the panel. The screening's link must not be a YouTube link |
+| The cinema hall opens but there is no video | You need MP4 (H.264) or WebM. A Yandex Disk link must be public and point to a file, not a folder |
+| «Не удалось открыть кинозал» (Could not open the cinema hall) | Activities are not enabled in the Developer Portal, or Root Mapping is not set |
+| No sound | Click the video: browsers only enable sound after a click |
 
-## Как устроено
+## How it works
 
-- `public/` — страница плеера (`app.js`). `sdk.js` — Discord Embedded App SDK 2.5.0, собранный в один файл (MIT).
-- `src/worker.js` — сервер на Cloudflare:
-  - синхронизация зрителей (Durable Objects, WebSocket);
-  - фильм для голосового канала, его сообщает бот;
-  - передача видео с поддержкой перемотки.
+- `public/` is the player page (`app.js`). `sdk.js` is the Discord Embedded App SDK 2.5.0 bundled into a single file (MIT).
+- `src/worker.js` is the Cloudflare server:
+  - viewer synchronization (Durable Objects, WebSocket);
+  - the movie for a voice channel, which the bot supplies;
+  - video streaming with seek support.

@@ -11,6 +11,12 @@ from cogs.welcome_card import ACCENT, ACCENT2, FONT_BOLD, FONT_REG, ROOT, backgr
 W, H = 1100, 420
 GOLD = (245, 197, 24)
 FRAME = os.path.join(ROOT, "assets", "cards", "film_frame.png")  # своя рамка; нет файла — рисуем как раньше
+# Надписи на карточке. tools/make_screenshots.py подменяет их, чтобы нарисовать английские скриншоты для README.
+LABELS = {
+    "no_poster": "КИНО", "no_genre": "ФИЛЬМ", "year": "Год", "country": "Страна", "duration": "Время",
+    "watched": "Уже посмотрели", "want": "Хотят посмотреть",
+    "no_description": "Описания пока нет — его можно добавить кнопкой «Заполнить / исправить».",
+}
 
 
 def shrink_poster(data: bytes) -> bytes:
@@ -62,7 +68,7 @@ def render_frame(title: str, genres: list[str], badge: str, poster: bytes | None
     if poster:
         img.paste(cover_fit(poster, px1 - px0 + 1, py1 - py0 + 1), (px0, py0))
     else:
-        d.text(((px0 + px1) / 2, (py0 + py1) / 2), "КИНО", font=inter("Bold", 44), fill=(*GOLD, 255), anchor="mm")
+        d.text(((px0 + px1) / 2, (py0 + py1) / 2), LABELS["no_poster"], font=inter("Bold", 44), fill=(*GOLD, 255), anchor="mm")
     img.alpha_composite(frame)
     if poster:  # «кадры» справа внизу — увеличенные куски обложки, поверх тёмных окошек рамки
         big = cover_fit(poster, 600, 900)
@@ -90,11 +96,11 @@ def render_frame(title: str, genres: list[str], badge: str, poster: bytes | None
     for y0, y1, value in ((156, 185, info.get("year")), (200, 229, info.get("country")), (244, 273, info.get("duration"))):
         text, f = fit(d, value or "—", "Medium", 20, 785 - 566 - 20)
         d.text((578, (y0 + y1) / 2), text, font=f, fill=soft, anchor="lm")
-    desc = info.get("description") or "Описания пока нет — его можно добавить кнопкой «Заполнить / исправить»."
+    desc = info.get("description") or LABELS["no_description"]
     lines = wrap(d, desc, inter("Regular", 18), 1327 - 810 - 32, 4)
     for i, line in enumerate(lines):
         d.text((826, 166 + i * 24), line, font=inter("Regular", 18), fill=soft)
-    label = "Уже посмотрели" if watched else "Хотят посмотреть"
+    label = LABELS["watched"] if watched else LABELS["want"]
     text, f = fit(d, label, "Bold", 24, 910 - 597 - 20)
     d.text((600, 327), text, font=f, fill=green if watched else white, anchor="lm")
     centered(d, (930, 301, 1094, 352), "✓" if watched else str(info.get("count") or 1), "Bold", 30,
@@ -139,7 +145,7 @@ def render_tall(title: str, genres: list[str], badge: str, poster: bytes | None,
     img.alpha_composite(box.filter(ImageFilter.GaussianBlur(4)))
     cover = cover_fit(poster, pw, ph).convert("RGBA") if poster else Image.new("RGBA", (pw, ph), (8, 12, 34, 255))
     if not poster:
-        ImageDraw.Draw(cover).text((pw / 2, ph / 2), "КИНО", font=inter("Bold", 52), fill=(*GOLD, 255), anchor="mm")
+        ImageDraw.Draw(cover).text((pw / 2, ph / 2), LABELS["no_poster"], font=inter("Bold", 52), fill=(*GOLD, 255), anchor="mm")
     m = Image.new("L", (pw, ph), 0)
     ImageDraw.Draw(m).rounded_rectangle((0, 0, pw - 1, ph - 1), radius=18, fill=255)
     img.paste(cover, (px, py), m)
@@ -165,7 +171,8 @@ def render_tall(title: str, genres: list[str], badge: str, poster: bytes | None,
         y += 62
     # год, страна, длительность
     y = max(y + 18, 250)
-    for label, value in (("Год", info.get("year")), ("Страна", info.get("country")), ("Время", info.get("duration"))):
+    for label, value in ((LABELS["year"], info.get("year")), (LABELS["country"], info.get("country")),
+                         (LABELS["duration"], info.get("duration"))):
         d.text((x0, y + 4), label, font=inter("Medium", 24), fill=blue)
         text, f = fit(d, value or "—", "Bold", 30, right - x0 - 130)
         d.text((x0 + 130, y), text, font=f, fill=white)
@@ -174,14 +181,14 @@ def render_tall(title: str, genres: list[str], badge: str, poster: bytes | None,
     by = 428
     d.rounded_rectangle((x0, by, right, by + 66), radius=18, fill=(10, 20, 55, 230),
                         outline=green if watched else blue, width=2)
-    d.text((x0 + 24, by + 33), "Уже посмотрели" if watched else "Хотят посмотреть", font=inter("Bold", 30),
+    d.text((x0 + 24, by + 33), LABELS["watched"] if watched else LABELS["want"], font=inter("Bold", 30),
            fill=green if watched else white, anchor="lm")
     d.text((right - 28, by + 33), "✓" if watched else str(info.get("count") or 1), font=inter("Bold", 38),
            fill=green if watched else blue, anchor="rm")
     # описание — внизу во всю ширину
     dy = 524
     d.rounded_rectangle((44, dy, right, H2 - 44), radius=20, fill=(8, 14, 40, 225), outline=(40, 90, 170, 255), width=2)
-    desc = info.get("description") or "Описания пока нет — его можно добавить кнопкой «Заполнить / исправить»."
+    desc = info.get("description") or LABELS["no_description"]
     for i, line in enumerate(wrap(d, desc, inter("Regular", 26), right - 44 - 48, 6)):
         d.text((68, dy + 20 + i * 34), line, font=inter("Regular", 26), fill=soft)
     out = io.BytesIO()
@@ -228,7 +235,7 @@ def render(title: str, genres: list[str], meta: str, badge: str, poster: bytes |
         for y in range(10, ph, 34):
             cd.rounded_rectangle((10, y, 26, y + 18), 3, fill=(15, 12, 30))
             cd.rounded_rectangle((pw - 26, y, pw - 10, y + 18), 3, fill=(15, 12, 30))
-        cd.text((pw // 2, ph // 2), "КИНО", font=font(FONT_BOLD, 40), fill=(*GOLD, 255), anchor="mm")
+        cd.text((pw // 2, ph // 2), LABELS["no_poster"], font=font(FONT_BOLD, 40), fill=(*GOLD, 255), anchor="mm")
     mask = Image.new("L", (pw, ph), 0)
     ImageDraw.Draw(mask).rounded_rectangle((0, 0, pw, ph), radius=18, fill=255)
     glow = Image.new("RGBA", (W, H), (0, 0, 0, 0))
@@ -239,7 +246,7 @@ def render(title: str, genres: list[str], meta: str, badge: str, poster: bytes |
 
     d = ImageDraw.Draw(img)
     x, maxw = px + pw + 50, W - (px + pw + 50) - 60
-    gline = "  ·  ".join(g.upper() for g in genres) or "ФИЛЬМ"
+    gline = "  ·  ".join(g.upper() for g in genres) or LABELS["no_genre"]
     size = 26
     while size > 16 and d.textlength(gline, font=font(FONT_BOLD, size)) > maxw:  # много жанров — шрифт меньше
         size -= 2

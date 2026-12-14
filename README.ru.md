@@ -1,6 +1,6 @@
-[English](README.md) | **Русский**
-
 # Бот для игрового Discord-сервера
+
+[English](README.md) | [Deutsch](README.de.md) | [Français](README.fr.md) | [Italiano](README.it.md) | [Español](README.es.md) | [Polski](README.pl.md) | [Türkçe](README.tr.md) | [**Русский**](README.ru.md) | [Português (Brasil)](README.pt-BR.md) | [Українська](README.uk.md) | [日本語](README.ja.md) | [简体中文](README.zh-CN.md) | [한국어](README.ko.md)
 
 Русскоязычный бот, который сам строит сервер и держит в нём порядок: анкета для новичков, игровые отделы со своими
 администраторами, музыка, личные голосовые комнаты, уровни и достижения, дни рождения, кинотеатр, заявки в
@@ -15,8 +15,8 @@
 </p>
 
 <p align="center">
-  <img src="docs/welcome.png" width="44%" alt="Карточка нового участника">
-  <img src="docs/film.png" width="44%" alt="Карточка фильма в кинотеатре">
+  <img src="docs/welcome.ru.png" width="44%" alt="Карточка нового участника">
+  <img src="docs/film.ru.png" width="44%" alt="Карточка фильма в кинотеатре">
 </p>
 
 ## Содержание

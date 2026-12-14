@@ -1,6 +1,6 @@
-**English** | [Русский](README.ru.md)
-
 # Bot for a gaming Discord server
+
+[**English**](README.md) | [Deutsch](README.de.md) | [Français](README.fr.md) | [Italiano](README.it.md) | [Español](README.es.md) | [Polski](README.pl.md) | [Türkçe](README.tr.md) | [Русский](README.ru.md) | [Português (Brasil)](README.pt-BR.md) | [Українська](README.uk.md) | [日本語](README.ja.md) | [简体中文](README.zh-CN.md) | [한국어](README.ko.md)
 
 A Russian-language bot that builds the server by itself and keeps order in it: a questionnaire for newcomers, game
 departments with their own administrators, music, personal voice rooms, levels and achievements, birthdays, a movie

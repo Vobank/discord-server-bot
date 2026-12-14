@@ -1,22 +1,28 @@
-# Панель управления: как устроена и как писать разделы
+# Control panel: how it is built and how to write sections
 
-Программа — `manager.pyw` (пакет `manager/`). Одно окно: меню слева, раздел справа, внизу появляется полоса
-«Есть несохранённые изменения → Отменить / Сохранить».
+**English** | [Русский](DEVELOPING.ru.md)
+
+The program is `manager.pyw` (the `manager/` package). One window: a menu on the left, a section on the right, and a
+bar at the bottom that appears with "Есть несохранённые изменения → Отменить / Сохранить" (There are unsaved changes →
+Cancel / Save).
+
+The panel UI is in Russian, so Russian labels in this document are kept as they are, with an English gloss in
+parentheses.
 
 ```
 manager/
-  app.py        окно, меню, уведомления, диалоги, фоновые задачи, сохранение
-  theme.py      палитры, шрифты (Inter из assets/fonts), иконки Segoe Fluent Icons, стили ttk (sv_ttk)
-  widgets.py    компоненты: Group/Row/Expander, Switch, Entry, Combo, Spin, ColorButton, ListEditor, InfoBar…
-  state.py      данные без интерфейса: Store (черновик), .env, host.json, статус бота, команды, Discord API
-  devtools.py   проверка и снимки разделов (всегда в песочнице)
+  app.py        window, menu, notifications, dialogs, background tasks, saving
+  theme.py      palettes, fonts (Inter from assets/fonts), Segoe Fluent Icons, ttk styles (sv_ttk)
+  widgets.py    components: Group/Row/Expander, Switch, Entry, Combo, Spin, ColorButton, ListEditor, InfoBar...
+  state.py      UI-free data: Store (draft), .env, host.json, bot status, commands, Discord API
+  devtools.py   checking and snapshots of sections (always in the sandbox)
   pages/
-    __init__.py список разделов (ключ, название, иконка, группа, модуль)
-    base.py     класс Page и привязки bind_*
-    <модуль>.py раздел: класс View(Page)
+    __init__.py list of sections (key, title, icon, group, module)
+    base.py     the Page class and the bind_* bindings
+    <module>.py a section: class View(Page)
 ```
 
-## Раздел
+## A section
 
 ```python
 from .. import state
@@ -26,136 +32,140 @@ from .base import Page
 
 
 class View(Page):
-    description = "Одно предложение: что здесь настраивается."
+    description = "One sentence: what is configured here."
 
     def build(self):
-        W.section(self.body, "Подзаголовок", "Необязательное пояснение.")
-        g = W.Group(self.body)                       # карточка со строками
-        row = g.row("Название", "Пояснение мелким текстом.", "globe")   # иконка — имя из theme.ICONS
+        W.section(self.body, "Subheading", "Optional explanation.")
+        g = W.Group(self.body)                       # a card with rows
+        row = g.row("Name", "Explanation in small text.", "globe")   # icon: a name from theme.ICONS
         self.bind_entry(row.right, "s:bot.server_name", 28).pack(side="left")
-        row = g.row("Включено", icon="power")
+        row = g.row("Enabled", icon="power")
         self.bind_switch(row.right, "s:modules.music").pack(side="left")
 
-    def on_show(self):            # раздел открыли
+    def on_show(self):            # the section was opened
         ...
 
-    def on_status(self, status):  # раз в 2 с: dict из runtime/status.json или None (бот на этом ПК не запущен)
+    def on_status(self, status):  # every 2 s: a dict from runtime/status.json, or None (the bot is not running on this PC)
         ...
 ```
 
-Название, иконка и место в меню задаются в `pages/__init__.py`, не в классе.
+A section's title, icon and place in the menu are set in `pages/__init__.py`, not in the class.
 
-## Черновик и пути
+## Draft and paths
 
-Всё, что меняет настройки, пишет в черновик через `self.set(путь, значение)` или привязки `bind_*`.
-Пользователь видит «Сохранить / Отменить»; запись в файлы — только по «Сохранить».
+Everything that changes settings writes to the draft through `self.set(path, value)` or the `bind_*` bindings.
+The user sees "Сохранить / Отменить" (Save / Cancel); files are written only on "Сохранить" (Save).
 
-| Префикс | Где хранится | Пример |
+| Prefix | Where it is stored | Example |
 |---|---|---|
-| `s:` | settings.json (поверх settings.example.json) | `s:bot.name`, `s:channels.main.id`, `s:games` |
+| `s:` | settings.json (on top of settings.example.json) | `s:bot.name`, `s:channels.main.id`, `s:games` |
 | `e:` | .env | `e:DISCORD_TOKEN`, `e:VK_TOKEN` |
-| `h:` | host.json (этот ПК) | `h:name`, `h:priority`, `h:mode` |
+| `h:` | host.json (this PC) | `h:name`, `h:priority`, `h:mode` |
 | `r:` | rules.json | `r:intro`, `r:sections` |
-| `x:` | особые операции | `x:banner` = `keep` / `remove` / путь к картинке |
+| `x:` | special operations | `x:banner` = `keep` / `remove` / a path to an image |
 
-`self.get(путь, default)` — значение из черновика, `self.saved(путь)` — сохранённое.
-**Один путь привязывается ровно в одном разделе** (иначе два контрола разойдутся).
-Списки и словари меняются целиком: `items = self.get("s:games", []); items.append(...); self.set("s:games", items)`.
+`self.get(path, default)` returns the value from the draft, `self.saved(path)` the saved one.
+**Bind a path in exactly one section**, otherwise two controls will drift apart.
+Lists and dicts are replaced as a whole: `items = self.get("s:games", []); items.append(...); self.set("s:games", items)`.
 
-Привязки (`pages/base.py`):
+Bindings (`pages/base.py`):
 
 - `bind_entry(parent, path, width, kind="str"|"int"|"float"|"id"|"list", placeholder=, secret=, strip=, minimum=, maximum=)`
-  - `id` — ID Discord: цифры (15–21) или пусто → `None`;
-  - `list` — через запятую → список строк;
-  - неверное значение подсвечивается и в черновик не попадает.
-- `bind_switch(parent, path, on_toggle=None)` — «Вкл./Откл.» справа в строке.
-- `bind_combo(parent, path, [(значение, подпись), …], width)`.
+  - `id` is a Discord ID: digits (15-21) or empty, which gives `None`;
+  - `list` is comma-separated, giving a list of strings;
+  - an invalid value is highlighted and does not reach the draft.
+- `bind_switch(parent, path, on_toggle=None)`: an "Вкл./Откл." (On/Off) switch on the right of a row.
+- `bind_combo(parent, path, [(value, label), ...], width)`.
 - `bind_spin(parent, path, frm, to, step, width)`.
 - `bind_color(parent, path)`.
-- `bind_text(parent, path, height, width, lines=False)` — многострочный; `lines=True` → список строк.
+- `bind_text(parent, path, height, width, lines=False)`: multiline; `lines=True` gives a list of lines.
 
-Для таблиц — `W.ListEditor(parent, page, path, columns, fields, to_row, to_form, from_form, new, noun=…)`:
-таблица + «Добавить / Изменить / Удалить / ↑ / ↓», форма — `W.FormDialog` (поля: `text`, `int`, `float`, `secret`,
-`color`, `bool`, `choice`, `multiline`). Пример — раздел «Игры и отделы».
+For tables, use `W.ListEditor(parent, page, path, columns, fields, to_row, to_form, from_form, new, noun=...)`:
+a table plus "Добавить / Изменить / Удалить / ↑ / ↓" (Add / Edit / Delete / Up / Down); the form is `W.FormDialog`
+(fields: `text`, `int`, `float`, `secret`, `color`, `bool`, `choice`, `multiline`). For an example, see the
+«Игры и отделы» (Games and departments) section.
 
-## Компоненты (`widgets.py`)
+## Components (`widgets.py`)
 
-- Раскладка:
-  - `W.section(parent, title, description)` — подзаголовок группы;
-  - `W.Group(parent)` → `.row(title, description, icon)` / `.block()` (произвольное содержимое);
-  - `W.Expander(parent, title, description, icon, expanded)` → `.right` (переключатель в заголовке), `.row(...)`, `.block()`;
+- Layout:
+  - `W.section(parent, title, description)`: a group subheading;
+  - `W.Group(parent)` → `.row(title, description, icon)` / `.block()` (arbitrary content);
+  - `W.Expander(parent, title, description, icon, expanded)` → `.right` (a switch in the header), `.row(...)`, `.block()`;
   - `W.Card(parent)` → `.content`;
   - `W.spacer(parent, h)`.
-- Текст:
+- Text:
   - `W.label(parent, text, role, color, wrap)`;
-  - роли шрифта: `caption`, `small`, `body`, `strong`, `body_large`, `subtitle`, `title`, `mono`;
-  - цвета: `text`, `text2`, `text3`, `accent`, `success`, `warning`, `error`.
-- Кнопки:
-  - `W.button(parent, text, command, kind="default"|"accent", icon=None, tooltip=None)` — одна акцентная кнопка на группу, не больше;
+  - font roles: `caption`, `small`, `body`, `strong`, `body_large`, `subtitle`, `title`, `mono`;
+  - colors: `text`, `text2`, `text3`, `accent`, `success`, `warning`, `error`.
+- Buttons:
+  - `W.button(parent, text, command, kind="default"|"accent", icon=None, tooltip=None)`: at most one accent button per group;
   - `W.IconButton(parent, icon, command, tooltip)`;
   - `W.LinkButton(parent, text, command)`.
-- Состояние:
+- State:
   - `W.Dot(parent, color)`;
-  - `W.Pill(parent, text, kind)` — `success`/`warning`/`error`/`info`/`neutral`;
+  - `W.Pill(parent, text, kind)`: `success`/`warning`/`error`/`info`/`neutral`;
   - `W.Meter(parent, width)` → `.set(0..100)`;
   - `W.InfoBar(parent, kind, title, message, actions, closable)`.
-- Поля:
+- Fields:
   - `W.Entry`, `W.Switch`, `W.Combo`, `W.Spin`, `W.ColorButton`;
   - `W.Table(parent, columns, height)` → `.set_rows(rows)`, `.selected()`.
 
-Контролы сами подбирают стиль под фон (страница, карточка, вложенный блок раскрывающегося блока).
-Отступы — только `px(…)` (масштаб экрана бывает 100–250 %). Цвета — только `C("…")`, без шестнадцатеричных
-значений в разделах.
+Controls pick their style to match the background (page, card, or the nested block of an expander).
+Use only `px(...)` for spacing (screen scaling ranges from 100 to 250%). Use only `C("...")` for colors, with no
+hex values in sections.
 
-## Окно (`self.app`)
+## The window (`self.app`)
 
-- Уведомления и диалоги:
-  - `notify(kind, title, message="", actions=[(текст, функция)], timeout=мс)` — полоса уведомления над разделом;
-  - `confirm(title, message, ok="Продолжить", danger=False) -> bool`, `message(title, text)`;
+- Notifications and dialogs:
+  - `notify(kind, title, message="", actions=[(text, function)], timeout=ms)`: a notification bar above the section;
+  - `confirm(title, message, ok="Продолжить", danger=False) -> bool` (`ok` defaults to "Continue"), `message(title, text)`;
   - `prompt(title, label, initial="") -> str|None`, `form(title, fields, values) -> dict|None`.
-- Задачи:
-  - `run_task(title, state.tool_args("build_server.py", "--check"), description, on_done)` — команда с живым журналом;
-  - `background(fn, on_done)` — `fn()` в отдельном потоке, `on_done(result, error)` — в окне.
-    **Из потока к виджетам не обращаться.**
-- Сохранение:
-  - `ensure_saved(текст) -> bool` — перед командами, которые читают файлы (построить сервер, собрать установщик);
-  - `save()`, `discard()`, `apply_changes()` (перезапуск бота и рассылка настроек на другие ПК).
-- Состояние:
-  - `goto(ключ)`, `status` (последний статус), `store`, `prefs` (параметры программы этого ПК, словарь);
-  - `discord_info` (результат проверки ключа или нет атрибута).
+- Tasks:
+  - `run_task(title, state.tool_args("build_server.py", "--check"), description, on_done)`: a command with a live log;
+  - `background(fn, on_done)`: runs `fn()` in a separate thread, and `on_done(result, error)` runs in the window.
+    **Do not touch widgets from the thread.**
+- Saving:
+  - `ensure_saved(text) -> bool`: call before commands that read files (building the server, building the installer);
+  - `save()`, `discard()`, `apply_changes()` (restarts the bot and pushes settings to the other PCs).
+- State:
+  - `goto(key)`, `status` (the latest status), `store`, `prefs` (this PC's program settings, a dict);
+  - `discord_info` (the result of the key check, or the attribute is absent).
 
 `state.py`: `read_status()`, `sync_enabled()`, `send_command("restart_bot"|"backup"|"check_update"|"stop"|"take_here"|"unpin")`,
 `start_supervisor()`, `publish_update(note)`, `tool_args(script, *args)`, `open_path`, `open_url`, `tail(path, n)`,
 `list_backups()`, `autostart_enabled()`, `set_autostart(on, name)`, `ensure_shortcut(name)`, `check_token(token)`,
 `invite_url(app_id)`, `LOGS`, `APP`, `local_version()`.
 
-## Проверка
+## Checking
 
 ```
-.venv\Scripts\python -m manager.devtools check <ключ>            # собрать раздел со всеми статусами бота и в обеих темах
-.venv\Scripts\python -m manager.devtools snap <ключ> --theme dark --pages 3   # снимки (runtime/sandbox/snaps)
+.venv\Scripts\python -m manager.devtools check <key>            # build a section with every bot status and in both themes
+.venv\Scripts\python -m manager.devtools snap <key> --theme dark --pages 3   # snapshots (runtime/sandbox/snaps)
 ```
 
-devtools всегда работает в песочнице (`MANAGER_SANDBOX=1`): команды боту, внешние программы, ярлыки и запись
-файлов не выполняются. Настоящий `manager.pyw` и скрипты из `tools/` во время разработки не запускать —
-на этом ПК работает настоящий бот.
+devtools always works in the sandbox (`MANAGER_SANDBOX=1`): commands to the bot, external programs, shortcuts and file
+writes are not executed. Do not run the real `manager.pyw` or the scripts in `tools/` during development: the real
+bot is running on this PC.
 
-Правки файлов — инструментами Write/Edit, не heredoc в bash: оболочка портит обратные слэши (`\n`, ``).
+Edit files with the Write/Edit tools, not a bash heredoc: the shell mangles backslashes (`\n`, ``).
 
-## Стиль (обязательно)
+## Style (required)
 
-Программа должна выглядеть как продукт, сделанный дизайнером, а не сгенерированный.
+The program must look like a product made by a designer, not a generated one.
 
-- Никаких эмодзи в интерфейсе. Иконки — только `theme.ICONS` (Segoe Fluent Icons).
-- Тексты:
-  - короткие, спокойные, на «вы»: без восклицательных знаков, без «Отлично!», «Супер», «✨», «🚀»;
-  - заглавная буква только в начале: «Пересылка новостей», а не «Пересылка Новостей»;
-  - название строки — существительное или короткое действие: «Ключ бота», «Запускать вместе с Windows»;
-  - описание — одно предложение, что это и зачем, без повторов названия;
-  - кнопки — глаголы: «Сохранить», «Проверить», «Открыть папку». Не «Нажмите здесь».
-  - Термины всюду одинаковые: «бот», «сервер», «канал», «роль», «компьютер» (в коротких местах «ПК»),
-    «ключ бота» (не «токен» в заголовках; «токен» можно в пояснении), «функции» (модули бота).
-  - Числа с единицами: «10 мин», «2 дн.», «300 сообщений».
-- Одна акцентная кнопка на группу — главное действие. Опасные действия (остановить бота, удалить) — с подтверждением.
-- Пустые состояния не оставлять пустыми: «Пока нет резервных копий. Они появятся после первого запуска бота».
-- Ошибки — человеческим языком и с выходом: что случилось и что сделать.
+- No emoji in the UI. Icons come only from `theme.ICONS` (Segoe Fluent Icons).
+- Texts:
+  - short and calm, addressing the user formally («вы»): no exclamation marks, no "Отлично!" (Great!), "Супер"
+    (Super), "✨", "🚀";
+  - capitalize only the first letter: «Пересылка новостей» (News forwarding), not «Пересылка Новостей»;
+  - a row's title is a noun or a short action: «Ключ бота» (Bot key), «Запускать вместе с Windows» (Start with Windows);
+  - the description is one sentence saying what it is and why, without repeating the title;
+  - buttons are verbs: «Сохранить» (Save), «Проверить» (Check), «Открыть папку» (Open folder). Not "Нажмите здесь" (Click here).
+  - Use the same terms everywhere: «бот» (bot), «сервер» (server), «канал» (channel), «роль» (role), «компьютер»
+    (computer; "ПК", PC, in short places), «ключ бота» (bot key; not «токен» (token) in titles, though «токен» is
+    fine in an explanation), «функции» (features, the bot's modules).
+  - Numbers come with units: «10 мин» (10 min), «2 дн.» (2 days), «300 сообщений» (300 messages).
+- One accent button per group, for the main action. Dangerous actions (stopping the bot, deleting) need confirmation.
+- Never leave empty states empty: «Пока нет резервных копий. Они появятся после первого запуска бота» (No backups
+  yet. They will appear after the bot's first run).
+- Errors in plain language, with a way out: what happened and what to do.

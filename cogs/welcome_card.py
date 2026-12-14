@@ -25,6 +25,9 @@ FONT_BOLD = next((p for p in (r"C:\Windows\Fonts\segoeuib.ttf", r"C:\Windows\Fon
 FONT_REG = next((p for p in (r"C:\Windows\Fonts\segoeui.ttf", r"C:\Windows\Fonts\arial.ttf",
                              "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf") if os.path.exists(p)), None)
 ACCENT, ACCENT2 = config.ACCENT, config.ACCENT2  # цвета из настроек (theme)
+# Надписи, зашитые в картинку (заголовок и подзаголовок — в настройках theme). tools/make_screenshots.py
+# подменяет их, чтобы нарисовать английские скриншоты для README.
+LABELS = {"member_no": "ты {n}-й участник", "member_tag": "УЧАСТНИК #{n}"}
 
 
 def font(path, size):
@@ -117,7 +120,7 @@ def render_frame(avatar: bytes, name: str, number: int, server: str) -> bytes:
     text, f = fit(d, f"{title}, {name}!", "Bold", 36, 1362 - 568 - 48)
     d.text((592, 222), text, font=f, fill=white)
     sub = config.THEME["welcome_subtitle"].replace("{server}", server)
-    text, f = fit(d, f"{sub[:1].upper()}{sub[1:]} · ты {number}-й участник", "Medium", 26, 1362 - 568 - 48)
+    text, f = fit(d, f"{sub[:1].upper()}{sub[1:]} · " + LABELS["member_no"].format(n=number), "Medium", 26, 1362 - 568 - 48)
     d.text((592, 266), text, font=f, fill=blue)
     out = io.BytesIO()
     img.save(out, "PNG", optimize=True)
@@ -162,7 +165,7 @@ def render(avatar: bytes, name: str, number: int, server: str) -> bytes:
     d.text((x + 2, 134), nm, font=big, fill=(0, 0, 0, 160))
     d.text((x, 130), nm, font=big, fill=(255, 255, 255, 255))
     d.text((x, 215), config.THEME["welcome_subtitle"].replace("{server}", server), font=font(FONT_REG, 30), fill=(210, 205, 240, 255))
-    tag = f"УЧАСТНИК #{number}"
+    tag = LABELS["member_tag"].format(n=number)
     tf = font(FONT_BOLD, 26)
     tw = d.textlength(tag, font=tf)
     d.rounded_rectangle((x, 272, x + tw + 36, 318), radius=23, fill=(*ACCENT, 230))
