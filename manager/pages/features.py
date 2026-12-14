@@ -183,8 +183,14 @@ class View(Page):
                        "appearance")
 
     def _build_music(self, exp):
-        row = exp.row("Ключ доступа ВКонтакте", "Нужен только для ссылок на плейлисты ВКонтакте.")
+        row = exp.row("Ключ доступа ВКонтакте",
+                      "Ссылки и плейлисты ВКонтакте, поиск песен в ВК и прямое проигрывание оттуда. Особенно нужен "
+                      "на хостинге, где YouTube не пускает бота.")
         self.bind_entry(row.right, "e:VK_TOKEN", 30, placeholder="Не задан", secret=True).pack(side="left")
+        row = exp.row("Cookies YouTube",
+                      "Путь к файлу cookies.txt. Нужен, если YouTube пишет «подтвердите, что вы не бот». "
+                      "Без него бот ищет песни в ВК и на SoundCloud.")
+        self.bind_entry(row.right, "e:YT_COOKIES", 30, placeholder="Не задан").pack(side="left")
         row = exp.row("Путь к FFmpeg", "Заполните, только если бот не находит FFmpeg сам.")
         self.ffmpeg = self.bind_entry(row.right, "e:FFMPEG_PATH", 30, placeholder="C:\\ffmpeg\\bin\\ffmpeg.exe")
         self.ffmpeg.pack(side="left")

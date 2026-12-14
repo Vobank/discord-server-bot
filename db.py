@@ -123,7 +123,7 @@ CREATE TABLE IF NOT EXISTS contract_members (
 CREATE TABLE IF NOT EXISTS song_picks (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     guild_id INTEGER, title TEXT, url TEXT, duration INTEGER, thumbnail TEXT, author TEXT,
-    added_by INTEGER, created_at INTEGER
+    added_by INTEGER, created_at INTEGER, owner_id INTEGER DEFAULT 0
 );
 """
 
@@ -152,6 +152,11 @@ async def init(path: str = "bot.db"):
     cols = [r[1] for r in await (await _conn.execute("PRAGMA table_info(temp_voice)")).fetchall()]
     if "emoji" not in cols:  # значок комнаты — вернуть его вместо 🔒, когда комнату откроют
         await _conn.execute("ALTER TABLE temp_voice ADD COLUMN emoji TEXT")
+    cols = [r[1] for r in await (await _conn.execute("PRAGMA table_info(song_picks)")).fetchall()]
+    if "owner_id" not in cols:  # 0 — общая подборка сервера, иначе — личная подборка участника
+        await _conn.execute("ALTER TABLE song_picks ADD COLUMN owner_id INTEGER DEFAULT 0")
+    # общая подборка растёт с каждой новой песней — проверка «уже есть» должна идти по индексу
+    await _conn.execute("CREATE INDEX IF NOT EXISTS idx_song_picks_owner ON song_picks (guild_id, owner_id, url)")
     cols = [r[1] for r in await (await _conn.execute("PRAGMA table_info(cinema_sessions)")).fetchall()]
     if "created_ts" not in cols:
         await _conn.execute("ALTER TABLE cinema_sessions ADD COLUMN created_ts INTEGER DEFAULT 0")

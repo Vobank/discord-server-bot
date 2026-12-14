@@ -1,14 +1,19 @@
 """Музыка: поиск по названию (YouTube → SoundCloud) или ссылка с любого сайта, который знает yt-dlp
 (YouTube, SoundCloud, VK видео, Twitch, Bandcamp и ещё 1000+). Не помнишь название — ИИ угадает песню
 по описанию или строчке (ai.py). Радиостанции — /radio или кнопка 📻.
-Подборка песен сервера (таблица song_picks) — /picks, кнопка ⭐: добавить, убрать, включить всё вперемешку.
-Управлять можно только сидя в одном голосовом канале с ботом. Панель с кнопками — в чате этого канала.
+Подборки (таблица song_picks): общая — сюда сами попадают все песни, которые играли на сервере, и личная у
+каждого (⭐ в плеере). /picks: включить вперемешку, добавить, убрать.
+Плеер — одна карточка (components v2): обложка, название, длительность и кнопки в одном блоке.
+Управлять можно только сидя в одном голосовом канале с ботом. Карточка — в чате этого канала.
 Когда бот уходит из канала, его сообщения о песнях удаляются."""
 import asyncio
+import contextlib
 import logging
 import os
 import random
 import re
+import shutil
+import tempfile
 import time
 from collections import deque
 from dataclasses import dataclass, field
@@ -39,14 +44,95 @@ YDL_OPTS = {
     "no_warnings": True,
     "source_address": "0.0.0.0",
 }
+# YouTube всё чаще требует «войти и подтвердить, что не бот» с серверов. Помогает файл cookies
+# (YT_COOKIES в .env — путь к cookies.txt, как его получить — в README). Без него YouTube, заблокировав нас,
+# на час уходит в конец очереди поиска, а треки ищутся в ВК и на SoundCloud.
+_cookies = os.getenv("YT_COOKIES")
+if _cookies:
+    _cookies = _cookies if os.path.isabs(_cookies) else os.path.join(
+        os.path.dirname(os.path.dirname(os.path.abspath(__file__))), _cookies)
+    if os.path.exists(_cookies):
+        YDL_OPTS["cookiefile"] = _cookies
+    else:
+        log.warning("YT_COOKIES: файла %s нет — YouTube без cookies", _cookies)
+YT_PAUSE = 60 * 60
+_yt_blocked_until = 0.0
+
 # Где искать по названию — по очереди, пока не найдётся
 SEARCH_SOURCES = [("YouTube", "ytsearch1:"), ("SoundCloud", "scsearch1:")]
+
+
+def bot_check(e: Exception) -> bool:
+    text = str(e)
+    return "Sign in to confirm" in text or "not a bot" in text
+
+
+def note_yt_error(e: Exception):
+    global _yt_blocked_until
+    if bot_check(e):
+        _yt_blocked_until = time.monotonic() + YT_PAUSE
+        log.warning("YouTube просит подтвердить, что мы не бот — на час ищу в других местах")
+
+
+def search_order() -> list[tuple[str, str]]:
+    """Источники поиска: YouTube → ВК (если есть токен) → SoundCloud; заблокированный YouTube — в конец."""
+    yt, sc = SEARCH_SOURCES
+    order = [yt, ("ВКонтакте", "vk:"), sc] if vk_music.ready() else [yt, sc]
+    if time.monotonic() < _yt_blocked_until:
+        order.remove(yt)
+        order.append(yt)
+    return order
+
+
+def explain(e: Exception) -> str:
+    """Понятная ошибка вместо простыни yt-dlp."""
+    text = str(e)
+    if bot_check(e):
+        return ("YouTube не пускает сервер бота («подтвердите, что вы не бот»). Попробуй название песни — "
+                "найду в ВК или на SoundCloud. Администратору: добавьте YT_COOKIES (см. README).")
+    if isinstance(e, vk_music.VKError):
+        return f"ВК: {text}"
+    if "Private video" in text or "private" in text.lower():
+        return "Это видео закрыто автором."
+    if "Unsupported URL" in text:
+        return "Эту ссылку я открыть не умею."
+    if "Video unavailable" in text or "not available" in text:
+        return "Видео недоступно (удалено или закрыто в этой стране)."
+    first = text.replace("ERROR: ", "").split("\n")[0]
+    return f"Не получилось: {first[:200]}"
+
+
+def vk_track(i: dict, source: str = "ВКонтакте") -> "Track":
+    return Track(title=f"{i['artist']} — {i['title']}", page_url=None, duration=i["duration"], source=source,
+                 thumbnail=i["cover"], author=i["artist"], query=f"{i['artist']} - {i['title']}",
+                 stream_url=i.get("url"), vk_id=i.get("id"))
 STREAM_TTL = 30 * 60  # ссылки на поток протухают — старше 30 мин получаем заново
 COLOUR = discord.Colour.orange()
+PANEL_RGB = (88, 101, 242)  # полоска карточки плеера — единственный акцентный цвет
 LOOP_NAMES = {"off": "выкл", "track": "🔂 трек", "queue": "🔁 очередь"}
 
 
 YDL_LIST_OPTS = {**YDL_OPTS, "extract_flat": "in_playlist"}  # плейлисты: только список, без загрузки
+
+
+@contextlib.contextmanager
+def youtube_dl(opts: dict):
+    """yt-dlp, закрываясь, перезаписывает файл cookies. Песни грузятся параллельно — каждой своя копия,
+    иначе общий файл можно испортить."""
+    cookies = opts.get("cookiefile")
+    if not cookies:
+        with yt_dlp.YoutubeDL(opts) as ydl:
+            yield ydl
+        return
+    fd, tmp = tempfile.mkstemp(prefix="yt-cookies-", suffix=".txt")
+    os.close(fd)
+    try:
+        shutil.copyfile(cookies, tmp)
+        with yt_dlp.YoutubeDL({**opts, "cookiefile": tmp}) as ydl:
+            yield ydl
+    finally:
+        with contextlib.suppress(OSError):
+            os.remove(tmp)
 MAX_PLAYLIST = 100
 
 GENRES = ["Фонк", "Рэп", "Русский рэп", "Рок", "Русский рок", "Поп", "Lo-fi", "EDM", "Хаус", "Техно",
@@ -87,6 +173,8 @@ class Track:
     requester: discord.Member | None = None
     fetched_at: float = field(default_factory=time.monotonic)
     live: bool = False            # радио: поток бесконечный, ссылка не протухает
+    vk_id: str | None = None      # трек ВК: свежую ссылку на звук берём по id
+    pick_key: str | None = None   # трек из подборки: как он там записан (ссылка могла смениться при поиске)
 
     @property
     def name(self) -> str:
@@ -102,14 +190,41 @@ class Track:
         return not self.stream_url or time.monotonic() - self.fetched_at > STREAM_TTL
 
     def refresh(self):
-        """Получить ссылку на поток (блокирующая)."""
-        targets = [self.page_url] if self.page_url else [p + self.query for _, p in SEARCH_SOURCES]
-        with yt_dlp.YoutubeDL(YDL_OPTS) as ydl:
+        """Получить ссылку на поток (блокирующая). ВК — по id; ссылка не открылась — ищем по названию."""
+        if self.vk_id:
+            try:
+                if url := vk_music.fresh_url(self.vk_id):
+                    self.stream_url, self.fetched_at = url, time.monotonic()
+                    return
+            except (vk_music.VKError, OSError, ValueError) as e:
+                log.warning("ВК не отдал трек %s: %s", self.vk_id, e)
+        name = self.query or (f"{self.author} - {self.title}" if self.author and self.title else self.title)
+        targets = [self.page_url] if self.page_url else []
+        targets += [p + name for _, p in search_order()] if name else []
+        error = None
+        with youtube_dl(YDL_OPTS) as ydl:
             for target in targets:
+                if target.startswith("vk:"):  # ВК ищем через его API, yt-dlp так не умеет
+                    if not vk_music.ready():
+                        continue
+                    try:
+                        found = vk_music.search(target[3:], count=3)
+                    except vk_music.VKError as e:
+                        log.warning("ВК: поиск «%s» не удался: %s", target[3:], e)
+                        continue
+                    if item := next((i for i in found if i["url"]), None):
+                        self.stream_url, self.fetched_at = item["url"], time.monotonic()
+                        self.vk_id = item["id"]
+                        self.duration = self.duration or item["duration"]
+                        self.thumbnail = self.thumbnail or item["cover"]
+                        return
+                    continue
                 try:
                     info = ydl.extract_info(target, download=False)
                 except yt_dlp.utils.DownloadError as e:
                     log.warning("Не удалось открыть %s: %s", target, e)
+                    note_yt_error(e)
+                    error = error or e
                     continue
                 if info and info.get("entries"):
                     info = next((e for e in info["entries"] if e), None)
@@ -122,7 +237,7 @@ class Track:
                     self.thumbnail = self.thumbnail or info.get("thumbnail")
                     self.author = self.author or info.get("uploader")
                     return
-        raise RuntimeError("трек не найден")
+        raise error or RuntimeError("трек не найден")
 
 
 def _thumb(info: dict) -> str | None:
@@ -149,23 +264,43 @@ def resolve(query: str) -> tuple[str | None, list[Track]]:
     if re.match(r"https?://", query):
         if vk_music.is_vk(query):
             name, items = vk_music.get_tracks(query, MAX_PLAYLIST)
-            return name, [Track(title=f"{i['artist']} — {i['title']}", page_url=None, duration=i["duration"],
-                                source="ВК → YouTube", thumbnail=i["cover"], author=i["artist"],
-                                query=f"{i['artist']} - {i['title']}") for i in items]
-        with yt_dlp.YoutubeDL(YDL_LIST_OPTS) as ydl:
-            info = ydl.extract_info(query, download=False)
+            return name, [vk_track(i) for i in items]
+        try:
+            with youtube_dl(YDL_LIST_OPTS) as ydl:
+                info = ydl.extract_info(query, download=False)
+        except yt_dlp.utils.DownloadError as e:
+            note_yt_error(e)
+            playlist = "list=" in query and "watch?" not in query and "youtu.be/" not in query
+            title = youtube_title(query) if bot_check(e) and not playlist else None
+            if not title:
+                raise
+            log.info("YouTube не пустил, ищу «%s» в других местах", title)
+            found = resolve(title)
+            if not found[1]:
+                raise
+            return found
         source = info.get("extractor_key", "Ссылка")
         if info.get("entries") is not None:
             tracks = [_to_track(e, source) for e in info["entries"] if e][:MAX_PLAYLIST]
             return info.get("title") or "Плейлист", tracks
         return None, [_to_track(info, source)]
 
-    with yt_dlp.YoutubeDL(YDL_OPTS) as ydl:
-        for name, prefix in SEARCH_SOURCES:
+    with youtube_dl(YDL_OPTS) as ydl:
+        for name, prefix in search_order():
+            if prefix == "vk:":
+                try:
+                    items = vk_music.search(query)
+                except (vk_music.VKError, OSError, ValueError) as e:
+                    log.warning("Поиск в ВК не удался: %s", e)
+                    continue
+                if items:
+                    return None, [vk_track(items[0])]
+                continue
             try:
                 info = ydl.extract_info(prefix + query, download=False)
             except yt_dlp.utils.DownloadError as e:
                 log.warning("Поиск в %s не удался: %s", name, e)
+                note_yt_error(e)
                 continue
             entries = [e for e in (info or {}).get("entries") or [] if e]
             if entries:
@@ -173,10 +308,22 @@ def resolve(query: str) -> tuple[str | None, list[Track]]:
     return None, []
 
 
+def youtube_title(url: str) -> str | None:
+    """Название ролика без входа на YouTube (oEmbed отвечает и тогда, когда сам ролик не открывается)."""
+    if not re.search(r"(youtube\.com|youtu\.be)/", url):
+        return None
+    try:
+        import requests
+        data = requests.get("https://www.youtube.com/oembed", params={"url": url, "format": "json"}, timeout=10).json()
+        return data.get("title")
+    except (OSError, ValueError):
+        return None
+
+
 def search_genre(genre: str, count: int) -> list[Track]:
     """Подборка треков жанра: ищем на YouTube, отсекаем часовые миксы, перемешиваем."""
     found: dict[str, dict] = {}
-    with yt_dlp.YoutubeDL(YDL_LIST_OPTS) as ydl:
+    with youtube_dl(YDL_LIST_OPTS) as ydl:
         for q in (f"ytsearch80:{genre} трек", f"ytsearch50:{genre} song"):
             info = ydl.extract_info(q, download=False)
             for e in info.get("entries") or []:
@@ -196,10 +343,34 @@ class GuildMusic:
         self.current: Track | None = None
         self.channel: discord.abc.Messageable | None = None  # чат голосового канала
         self.panel: discord.Message | None = None
+        self.view: discord.ui.LayoutView | None = None  # кнопки карточки — отпустить, когда карточка ушла
         self.volume = 0.5
         self.loop = "off"            # off / track / queue
         self.manual: str | None = None  # skip / back / stop — почему остановили трек
         self.messages: list[tuple[int, int]] = []  # (канал, сообщение) — удалим, когда бот уйдёт
+        self.started = 0.0           # когда (monotonic) пошёл звук с позиции offset
+        self.offset = 0.0            # с какой секунды трека запустили (перемотка)
+        self.paused_at: float | None = None
+        self.seek_to: float | None = None  # перемотка: с какой секунды перезапустить текущий трек
+        self.seek_paused = False     # перемотали на паузе — после перезапуска снова пауза
+        self.fail_streak = 0         # сколько треков подряд оборвались сразу
+        self.lock = asyncio.Lock()
+
+    def playing_from(self, offset: float):
+        self.started, self.offset, self.paused_at = time.monotonic(), offset, None
+
+    def paused(self):
+        self.paused_at = time.monotonic()
+
+    def resumed(self):
+        if self.paused_at is not None:
+            self.started += time.monotonic() - self.paused_at
+            self.paused_at = None
+
+    def position(self) -> float:
+        """Сколько секунд трека уже прозвучало."""
+        now = self.paused_at if self.paused_at is not None else time.monotonic()
+        return self.offset + max(0.0, now - self.started)
 
 
 def added_embed(track: Track, position: int) -> discord.Embed:
@@ -211,23 +382,6 @@ def added_embed(track: Track, position: int) -> discord.Embed:
     if track.thumbnail:
         embed.set_thumbnail(url=track.thumbnail)
     return embed
-
-
-def panel_embeds(st: GuildMusic, paused: bool = False) -> list[discord.Embed]:
-    """«Сейчас играет»: сверху большая обложка, под ней надпись."""
-    t = st.current
-    title = "⏸️ На паузе" if paused else ("📻 В эфире" if t.live else "💿 Сейчас играет ♪")
-    embed = discord.Embed(title=title, description=t.link, colour=COLOUR)
-    embed.add_field(name="Добавил", value=t.requester.mention if t.requester else "—")
-    if not t.live:
-        embed.add_field(name="Автор", value=t.author or "—")
-        embed.add_field(name="Длительность", value=f"`{fmt_duration(t.duration)}`")
-    embed.set_footer(text=f"Повтор: {LOOP_NAMES[st.loop]}  ·  В очереди: {len(st.queue)}  ·  {t.source}")
-    if not t.thumbnail:
-        return [embed]
-    cover = discord.Embed(colour=COLOUR)
-    cover.set_image(url=t.thumbnail)
-    return [cover, embed]
 
 
 def queue_embed(st: GuildMusic) -> discord.Embed:
@@ -249,189 +403,304 @@ def same_channel(interaction: discord.Interaction) -> bool:
 NOT_WITH_BOT = "🎧 Управлять музыкой можно, только сидя в одном голосовом канале с ботом."
 
 
-class PlayerView(discord.ui.View):
-    """Кнопки под «Сейчас играет»."""
+# Значки кнопок: монохромные эмодзи приложения (assets/icons, загружаются при запуске — sync_icons),
+# пока их нет — обычные эмодзи.
+ICON_FALLBACK = {
+    "pl_shuffle": "🔀", "pl_voldown": "🔉", "pl_volup": "🔊", "pl_loop": "🔁", "pl_loop1": "🔂",
+    "pl_back": "⏪", "pl_prev": "⏮️", "pl_pause": "⏸️", "pl_play": "▶️", "pl_next": "⏭️", "pl_fwd": "⏩",
+    "pl_add": "➕", "pl_queue": "📄", "pl_star": "⭐", "pl_stop": "⏹️", "pl_leave": "🚪", "pl_radio": "📻",
+}
+ICONS: dict[str, discord.Emoji | str] = dict(ICON_FALLBACK)
+ICONS_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "assets", "icons")
+SEEK_STEP = 15  # секунд — перемотка кнопками ⏪ ⏩
+VOLUME_STEP = 0.1
 
-    def __init__(self, cog: "Music", st: GuildMusic):
+
+async def sync_icons(bot: commands.Bot):
+    """Загрузить значки плеера как эмодзи приложения (один раз; дальше берём уже загруженные)."""
+    try:
+        have = {e.name: e for e in await bot.fetch_application_emojis()}
+        for name in ICON_FALLBACK:
+            if name not in have:
+                path = os.path.join(ICONS_DIR, f"{name}.png")
+                if os.path.exists(path):
+                    with open(path, "rb") as f:
+                        have[name] = await bot.create_application_emoji(name=name, image=f.read())
+            if name in have:
+                ICONS[name] = have[name]
+    except discord.HTTPException as e:
+        log.warning("Значки плеера не загрузились, будут обычные эмодзи: %s", e)
+
+
+def status_line(st: GuildMusic) -> str:
+    t = st.current
+    parts = [t.source, f"{len(st.queue)} в очереди"]
+    if st.loop != "off":
+        parts.append(f"повтор: {LOOP_NAMES[st.loop]}")
+    if t.requester:
+        parts.append(f"добавил {t.requester.mention}")
+    return " • ".join(parts)
+
+
+class PlayerView(discord.ui.LayoutView):
+    """«Сейчас играет» и кнопки — одна карточка: обложка справа, название, длительность, под ней три ряда кнопок.
+    Кнопки серые, цветом выделено только важное: включённый повтор, «добавить» и «выйти»."""
+
+    def __init__(self, cog: "Music", st: GuildMusic, paused: bool = False, cover: bool = True):
         super().__init__(timeout=None)
         self.cog, self.st = cog, st
-        on, off = discord.ButtonStyle.success, discord.ButtonStyle.secondary
-        self.loop_track.style = on if st.loop == "track" else off
-        self.loop_queue.style = on if st.loop == "queue" else off
+        t = st.current
+        head = "На паузе" if paused else ("В эфире" if t.live else "Сейчас играет")
+        name = t.name[:250]
+        if t.page_url:  # скобки в названии и адресе сломали бы ссылку
+            name = name.replace("[", "(").replace("]", ")")
+            title = f"[{name}]({t.page_url.replace(')', '%29')})"
+        else:
+            title = name
+        text = f"-# {head}\n### {title}" + (f"\n{t.author}" if t.author and not t.live else "")
+        box = discord.ui.Container(accent_colour=discord.Colour.from_rgb(*PANEL_RGB))
+        if t.thumbnail and cover:
+            box.add_item(discord.ui.Section(text, accessory=discord.ui.Thumbnail(t.thumbnail)))
+        else:
+            box.add_item(discord.ui.TextDisplay(text))
+        if t.live:
+            box.add_item(discord.ui.TextDisplay("**Прямой эфир**"))
+        else:
+            sec = int(st.position())
+            pos = f"{sec // 60}:{sec % 60:02d}" if paused else None
+            length = fmt_duration(t.duration)
+            box.add_item(discord.ui.TextDisplay(f"**Длительность:** {pos + ' / ' if pos else ''}{length}"))
+        box.add_item(discord.ui.TextDisplay(f"-# {status_line(st)}"))
+        box.add_item(discord.ui.Separator())
+        grey, accent = discord.ButtonStyle.secondary, discord.ButtonStyle.primary
+        loop_icon = "pl_loop1" if st.loop == "track" else "pl_loop"
+        rows = [
+            [("pl_shuffle", grey, self.shuffle), ("pl_voldown", grey, self.vol_down),
+             (f"{round(st.volume * 100)}%", grey, None), ("pl_volup", grey, self.vol_up),
+             (loop_icon, accent if st.loop != "off" else grey, self.cycle_loop)],
+            [("pl_back", grey, self.rewind), ("pl_prev", grey, self.previous),
+             ("pl_play" if paused else "pl_pause", grey, self.pause_resume), ("pl_next", grey, self.skip),
+             ("pl_fwd", grey, self.forward)],
+            [("pl_add", discord.ButtonStyle.success, self.add), ("pl_queue", grey, self.show_queue),
+             ("pl_star", grey, self.star), ("pl_stop", grey, self.stop_music), ("pl_leave", discord.ButtonStyle.danger,
+                                                                          self.leave)],
+        ]
+        for row in rows:
+            bar = discord.ui.ActionRow()
+            for key, style, callback in row:
+                if callback is None:  # громкость — просто надпись
+                    bar.add_item(discord.ui.Button(label=key, style=style, disabled=True))
+                    continue
+                live_only_off = t.live and callback in (self.rewind, self.forward, self.cycle_loop, self.star)
+                btn = discord.ui.Button(emoji=ICONS[key], style=style, disabled=live_only_off)
+                btn.callback = callback
+                bar.add_item(btn)
+            box.add_item(bar)
+        self.add_item(box)
 
     async def interaction_check(self, interaction: discord.Interaction) -> bool:
         if await perms.deny(interaction, "music"):
             return False
         if same_channel(interaction):
             return True
-        await interaction.response.send_message(NOT_WITH_BOT, ephemeral=True)
+        await interaction.response.send_message(NOT_WITH_BOT, ephemeral=True, delete_after=30)
         return False
 
     async def redraw(self, interaction: discord.Interaction):
         if self.st.current is None:
             return await interaction.response.defer()
         vc = interaction.guild.voice_client
-        await interaction.response.edit_message(embeds=panel_embeds(self.st, paused=bool(vc and vc.is_paused())),
-                                                view=PlayerView(self.cog, self.st))
+        self.st.view = PlayerView(self.cog, self.st, paused=bool(vc and vc.is_paused()))
+        await interaction.response.edit_message(view=self.st.view)
 
-    # --- 1 ряд ---
-    @discord.ui.button(emoji="⏮️", style=discord.ButtonStyle.primary, row=0)
-    async def previous(self, interaction: discord.Interaction, _):
-        if not self.st.history:
-            return await interaction.response.send_message("Предыдущих треков нет", ephemeral=True)
-        await interaction.response.defer()
-        await self.cog.go_back(interaction.guild)
-
-    @discord.ui.button(emoji="⏯️", style=discord.ButtonStyle.primary, row=0)
-    async def pause_resume(self, interaction: discord.Interaction, _):
-        vc = interaction.guild.voice_client
-        if vc.is_paused():
-            vc.resume()
-        elif vc.is_playing():
-            vc.pause()
-        await self.redraw(interaction)
-
-    @discord.ui.button(emoji="⏭️", style=discord.ButtonStyle.primary, row=0)
-    async def skip(self, interaction: discord.Interaction, _):
-        await interaction.response.defer()
-        self.cog.skip_current(interaction.guild)
-
-    @discord.ui.button(emoji="⏹️", style=discord.ButtonStyle.danger, row=0)
-    async def stop(self, interaction: discord.Interaction, _):
-        await interaction.response.defer()
-        await self.cog.stop_all(interaction.guild, f"⏹️ Остановил {interaction.user.mention}")
-
-    @discord.ui.button(emoji="📄", style=discord.ButtonStyle.secondary, row=0)
-    async def show_queue(self, interaction: discord.Interaction, _):
-        await interaction.response.send_message(embed=queue_embed(self.st), ephemeral=True, delete_after=120)
-
-    # --- 2 ряд ---
-    @discord.ui.button(emoji="🔂", row=1)
-    async def loop_track(self, interaction: discord.Interaction, _):
-        self.st.loop = "off" if self.st.loop == "track" else "track"
-        await self.redraw(interaction)
-
-    @discord.ui.button(emoji="🔁", row=1)
-    async def loop_queue(self, interaction: discord.Interaction, _):
-        self.st.loop = "off" if self.st.loop == "queue" else "queue"
-        await self.redraw(interaction)
-
-    @discord.ui.button(emoji="🔀", style=discord.ButtonStyle.secondary, row=1)
-    async def shuffle(self, interaction: discord.Interaction, _):
+    async def shuffle(self, interaction: discord.Interaction):
         items = list(self.st.queue)
         random.shuffle(items)
         self.st.queue = deque(items)
         await self.redraw(interaction)
 
-    @discord.ui.button(emoji="📻", style=discord.ButtonStyle.secondary, row=1)
-    async def radio(self, interaction: discord.Interaction, _):
-        await interaction.response.send_message("📻 Какую станцию включить?", view=RadioView(self.cog),
-                                                ephemeral=True, delete_after=120)
+    async def vol_down(self, interaction: discord.Interaction):
+        self.cog.set_volume(interaction.guild, self.st.volume - VOLUME_STEP)
+        await self.redraw(interaction)
 
-    @discord.ui.button(emoji="⭐", style=discord.ButtonStyle.secondary, row=1)
-    async def star(self, interaction: discord.Interaction, _):
+    async def vol_up(self, interaction: discord.Interaction):
+        self.cog.set_volume(interaction.guild, self.st.volume + VOLUME_STEP)
+        await self.redraw(interaction)
+
+    async def cycle_loop(self, interaction: discord.Interaction):
+        self.st.loop = {"off": "queue", "queue": "track", "track": "off"}[self.st.loop]
+        await self.redraw(interaction)
+
+    async def rewind(self, interaction: discord.Interaction):
+        await interaction.response.defer()
+        self.cog.seek(interaction.guild, -SEEK_STEP)
+
+    async def forward(self, interaction: discord.Interaction):
+        await interaction.response.defer()
+        self.cog.seek(interaction.guild, SEEK_STEP)
+
+    async def previous(self, interaction: discord.Interaction):
+        if not self.st.history:
+            return await interaction.response.send_message("Предыдущих треков нет", ephemeral=True, delete_after=15)
+        await interaction.response.defer()
+        await self.cog.go_back(interaction.guild)
+
+    async def pause_resume(self, interaction: discord.Interaction):
+        vc = interaction.guild.voice_client
+        if vc.is_paused():
+            vc.resume()
+            self.st.resumed()
+        elif vc.is_playing():
+            vc.pause()
+            self.st.paused()
+        await self.redraw(interaction)
+
+    async def skip(self, interaction: discord.Interaction):
+        await interaction.response.defer()
+        self.cog.skip_current(interaction.guild)
+
+    async def add(self, interaction: discord.Interaction):
+        await interaction.response.send_modal(SongModal(self.cog))
+
+    async def show_queue(self, interaction: discord.Interaction):
+        await interaction.response.send_message(embed=queue_embed(self.st), ephemeral=True, delete_after=120)
+
+    async def star(self, interaction: discord.Interaction):
         t = self.st.current
         if not t or t.live or not (t.page_url or t.query):
             return await interaction.response.send_message("Эту запись в подборку не добавить", ephemeral=True,
                                                            delete_after=30)
-        added = await add_picks(interaction.guild.id, [t], interaction.user.id)
-        await interaction.response.send_message(f"⭐ **{t.name}** — в подборке сервера" if added else
-                                                "⭐ Эта песня уже в подборке", ephemeral=True, delete_after=30)
+        added = await add_picks(interaction.guild.id, [t], interaction.user.id, owner=interaction.user.id)
+        await interaction.response.send_message(f"⭐ **{t.name}** — в твоей подборке (`/picks`)" if added else
+                                                "⭐ Эта песня уже в твоей подборке", ephemeral=True, delete_after=30)
+
+    async def stop_music(self, interaction: discord.Interaction):  # не stop: так называется метод самой View
+        """Остановить музыку, но остаться в канале — можно сразу включить другое."""
+        await interaction.response.defer()
+        await self.cog.stop_playing(interaction.guild, f"⏹️ Остановил {interaction.user.mention}")
+
+    async def leave(self, interaction: discord.Interaction):
+        await interaction.response.defer()
+        await self.cog.stop_all(interaction.guild, f"👋 {interaction.user.mention} отключил бота")
 
 
-# ---------- подборка песен сервера ----------
+# ---------- подборки: общая (всё, что играло на сервере) и личная у каждого ----------
 PICK_KEYS = ("id", "title", "url", "duration", "thumbnail", "author", "added_by")
 
 
-async def picks(guild_id: int) -> list[dict]:
-    rows = await db.fetchall(f"SELECT {', '.join(PICK_KEYS)} FROM song_picks WHERE guild_id=? ORDER BY id", (guild_id,))
+async def picks(guild_id: int, owner: int = 0) -> list[dict]:
+    """owner=0 — общая подборка сервера, иначе — личная подборка участника."""
+    rows = await db.fetchall(f"SELECT {', '.join(PICK_KEYS)} FROM song_picks WHERE guild_id=? AND owner_id=? "
+                             "ORDER BY id", (guild_id, owner))
     return [dict(zip(PICK_KEYS, r)) for r in rows]
 
 
-async def add_picks(guild_id: int, tracks: list[Track], user_id: int) -> int:
+async def add_picks(guild_id: int, tracks: list[Track], user_id: int, owner: int = 0) -> int:
     """Добавить в подборку (без повторов). Возвращает, сколько добавилось."""
-    have = {p["url"] for p in await picks(guild_id)}
     added = 0
     for t in tracks:
-        url = t.page_url or t.query  # у треков из ВК ссылки нет — запоминаем «исполнитель - название»
-        if url and url not in have:
-            await db.execute("INSERT INTO song_picks (guild_id, title, url, duration, thumbnail, author, added_by, "
-                             "created_at) VALUES (?,?,?,?,?,?,?,?)",
-                             (guild_id, t.name, url, t.duration, t.thumbnail, t.author, user_id, int(time.time())))
-            have.add(url)
-            added += 1
+        url = t.pick_key or t.page_url or t.query  # у треков из ВК ссылки может не быть — «исполнитель - название»
+        if url:  # одним запросом: проверка «уже есть» и вставка не разойдутся при одновременных вызовах
+            added += await db.execute_count(
+                "INSERT INTO song_picks (guild_id, owner_id, title, url, duration, thumbnail, author, added_by, "
+                "created_at) SELECT ?,?,?,?,?,?,?,?,? WHERE NOT EXISTS (SELECT 1 FROM song_picks "
+                "WHERE guild_id=? AND owner_id=? AND url=?)",
+                (guild_id, owner, t.name, url, t.duration, t.thumbnail, t.author, user_id, int(time.time()),
+                 guild_id, owner, url))
     return added
 
 
 def pick_track(p: dict) -> Track:
     link = p["url"].startswith("http")
     return Track(title=p["title"], page_url=p["url"] if link else None, query=None if link else p["url"],
-                 duration=p["duration"], source="⭐ Подборка", author=p["author"], thumbnail=p["thumbnail"])
+                 duration=p["duration"], source="⭐ Подборка", author=p["author"], thumbnail=p["thumbnail"],
+                 pick_key=p["url"])
 
 
-def picks_embed(items: list[dict]) -> discord.Embed:
-    lines = [f"`{i}.` {p['title']} ({fmt_duration(p['duration'])})" for i, p in enumerate(items[:40], 1)]
+def picks_embed(items: list[dict], mine: bool) -> discord.Embed:
+    lines = [f"`{i}.` {p['title']} ({fmt_duration(p['duration'])})" for i, p in enumerate(items[-40:][::-1], 1)]
     if len(items) > 40:
         lines.append(f"…и ещё {len(items) - 40}")
-    embed = discord.Embed(title=f"⭐ Подборка песен сервера — {len(items)}", colour=COLOUR,
-                          description="\n".join(lines) or "Пока пусто — добавь первую песню ➕")
-    embed.set_footer(text="▶️ включает всю подборку вперемешку · ⭐ в плеере добавляет песню, которая играет")
+    title = f"⭐ Моя подборка — {len(items)}" if mine else f"🎶 Общая подборка сервера — {len(items)}"
+    empty = ("Пока пусто — добавь песню ➕ или нажми ⭐ в плеере" if mine
+             else "Пока пусто — сюда сами попадают все песни, которые играли на сервере")
+    embed = discord.Embed(title=title, colour=COLOUR, description="\n".join(lines) or empty)
+    embed.set_footer(text="Сначала новые · ▶️ включает подборку вперемешку · "
+                          + ("⭐ в плеере добавляет песню сюда" if mine else "сюда попадает всё, что играло"))
     return embed
 
 
 class PicksView(discord.ui.View):
-    def __init__(self, cog: "Music"):
+    def __init__(self, cog: "Music", mine: bool):
         super().__init__(timeout=300)
-        self.cog = cog
+        self.cog, self.mine = cog, mine
+        self.switch.label = "Общая подборка" if mine else "Моя подборка"
+        self.switch.emoji = "🎶" if mine else "⭐"
 
-    @discord.ui.button(label="Включить всё", emoji="▶️", style=discord.ButtonStyle.success)
+    def owner(self, interaction: discord.Interaction) -> int:
+        return interaction.user.id if self.mine else 0
+
+    @discord.ui.button(label="Включить", emoji="▶️", style=discord.ButtonStyle.success)
     async def play_all(self, interaction: discord.Interaction, _):
-        await self.cog.play_picks(interaction)
+        await self.cog.play_picks(interaction, self.owner(interaction))
 
-    @discord.ui.button(label="Добавить песню", emoji="➕", style=discord.ButtonStyle.primary)
+    @discord.ui.button(label="Добавить", emoji="➕", style=discord.ButtonStyle.secondary)
     async def add(self, interaction: discord.Interaction, _):
-        await interaction.response.send_modal(AddPickModal())
+        await interaction.response.send_modal(AddPickModal(self.owner(interaction)))
 
-    @discord.ui.button(label="Убрать", emoji="🗑️", style=discord.ButtonStyle.danger)
+    @discord.ui.button(label="Убрать", emoji="🗑️", style=discord.ButtonStyle.secondary)
     async def remove(self, interaction: discord.Interaction, _):
-        items = await picks(interaction.guild.id)
-        if not interaction.user.guild_permissions.manage_guild:
+        items = await picks(interaction.guild.id, self.owner(interaction))
+        if not self.mine and not interaction.user.guild_permissions.manage_guild:
             items = [p for p in items if p["added_by"] == interaction.user.id]
         if not items:
-            return await interaction.response.send_message("Убирать можно только песни, которые добавил ты, а их нет",
-                                                           ephemeral=True, delete_after=30)
-        await interaction.response.send_message("🗑️ Что убрать из подборки?", view=RemovePickView(items[-25:]),
+            return await interaction.response.send_message("Убирать нечего: из общей подборки можно убрать только "
+                                                           "свои песни", ephemeral=True, delete_after=30)
+        await interaction.response.send_message("🗑️ Что убрать из подборки?",
+                                                view=RemovePickView(items[-25:], self.owner(interaction)),
                                                 ephemeral=True, delete_after=120)
+
+    @discord.ui.button(label="Моя подборка", emoji="⭐", style=discord.ButtonStyle.primary)
+    async def switch(self, interaction: discord.Interaction, _):
+        mine = not self.mine
+        items = await picks(interaction.guild.id, interaction.user.id if mine else 0)
+        await interaction.response.edit_message(embed=picks_embed(items, mine), view=PicksView(self.cog, mine))
 
 
 class AddPickModal(discord.ui.Modal, title="⭐ Добавить в подборку"):
     query = discord.ui.TextInput(label="Название песни или ссылка (можно плейлист)", max_length=300,
                                  placeholder="Miyagi - Minor  или  ссылка YouTube / SoundCloud / ВК")
 
+    def __init__(self, owner: int):
+        super().__init__()
+        self.owner = owner
+
     async def on_submit(self, interaction: discord.Interaction):
         await interaction.response.defer(ephemeral=True, thinking=True)
         try:
             _, tracks = await asyncio.to_thread(resolve, self.query.value.strip())
         except Exception as e:
-            return await interaction.followup.send(f"⚠️ Не смог открыть: `{e}`", ephemeral=True)
+            return await interaction.followup.send(f"⚠️ {explain(e)}", ephemeral=True)
         if not tracks:
             return await interaction.followup.send("😕 Ничего не нашёл", ephemeral=True)
-        added = await add_picks(interaction.guild.id, tracks, interaction.user.id)
+        added = await add_picks(interaction.guild.id, tracks, interaction.user.id, self.owner)
         text = (f"⭐ Добавил **{tracks[0].name}**" if len(tracks) == 1 else f"⭐ Добавил песен: **{added}**") \
             if added else "⭐ Это уже есть в подборке"
         await interaction.followup.send(text, ephemeral=True)
 
 
 class RemovePickView(discord.ui.View):
-    def __init__(self, items: list[dict]):
+    def __init__(self, items: list[dict], owner: int):
         super().__init__(timeout=120)
+        self.owner = owner
         self.pick.options = [discord.SelectOption(label=p["title"][:100], value=str(p["id"])) for p in items]
         self.pick.max_values = len(self.pick.options)
 
     @discord.ui.select(placeholder="🗑️ Выбери песни", options=[discord.SelectOption(label="-")])
     async def pick(self, interaction: discord.Interaction, select):
         for pid in select.values:
-            await db.execute("DELETE FROM song_picks WHERE id=? AND guild_id=?", (int(pid), interaction.guild.id))
+            await db.execute("DELETE FROM song_picks WHERE id=? AND guild_id=? AND owner_id=?",
+                             (int(pid), interaction.guild.id, self.owner))
         await interaction.response.edit_message(content=f"🗑️ Убрано из подборки: {len(select.values)}", view=None)
 
 
@@ -473,32 +742,51 @@ class Music(commands.Cog):
     def __init__(self, bot: commands.Bot):
         self.bot = bot
         self.states: dict[int, GuildMusic] = {}
+        self.tasks: set[asyncio.Task] = set()
 
     def state(self, guild_id: int) -> GuildMusic:
         return self.states.setdefault(guild_id, GuildMusic())
 
     # ---------- логика плеера ----------
     async def play_next(self, guild: discord.Guild):
+        """Включить следующий трек. Под замком: два одновременных вызова (добавили песню, пока первая ещё
+        грузится) иначе оба дошли бы до vc.play, и второй упал бы с «Already playing audio»."""
         st = self.state(guild.id)
-        vc = guild.voice_client
-        if vc is None or not vc.is_connected():
-            st.current = None
-            return await self.close_panel(st, "⏹️ Музыка остановлена")
-        if not st.queue:
-            st.current = None
-            return await self.close_panel(st, "✅ Очередь закончилась. Добавь ещё: `/play`")
+        async with st.lock:
+            await self._play_next(guild, st)
 
-        track = st.queue.popleft()
-        try:
-            if track.needs_refresh():
-                await asyncio.to_thread(track.refresh)
-            source = discord.PCMVolumeTransformer(
-                discord.FFmpegPCMAudio(track.stream_url, executable=FFMPEG, **FFMPEG_OPTS), volume=st.volume)
-        except Exception as e:
-            log.exception("Не удалось запустить трек")
-            if st.channel:
-                self.remember(st, await st.channel.send(f"⚠️ Пропускаю **{track.name}**: `{e}`"))
-            return await self.play_next(guild)
+    async def _play_next(self, guild: discord.Guild, st: GuildMusic):
+        vc = guild.voice_client
+        while True:
+            if vc is None or not vc.is_connected():
+                st.current = None
+                return await self.close_panel(st, "⏹️ Музыка остановлена")
+            if vc.is_playing() or vc.is_paused():
+                return  # уже играет — включил параллельный вызов
+            if not st.queue:
+                st.current = None
+                return await self.close_panel(st, "✅ Очередь закончилась. Добавь ещё: `/play`")
+            track = st.queue.popleft()
+            offset, st.seek_to = st.seek_to, None
+            keep_paused, st.seek_paused = st.seek_paused, False
+            try:
+                if track.needs_refresh():
+                    await asyncio.to_thread(track.refresh)
+                opts = dict(FFMPEG_OPTS)
+                if offset:
+                    opts["before_options"] = f"-ss {int(offset)} " + opts["before_options"]
+                source = discord.PCMVolumeTransformer(
+                    discord.FFmpegPCMAudio(track.stream_url, executable=FFMPEG, **opts), volume=st.volume)
+            except Exception as e:
+                log.exception("Не удалось запустить трек")
+                if st.channel:
+                    try:
+                        self.remember(st, await st.channel.send(f"⚠️ Пропускаю **{track.name}**: {explain(e)}",
+                                                                allowed_mentions=discord.AllowedMentions.none()))
+                    except discord.HTTPException:
+                        pass
+                continue
+            break
 
         st.current = track
 
@@ -508,12 +796,44 @@ class Music(commands.Cog):
             asyncio.run_coroutine_threadsafe(self.on_track_end(guild), self.bot.loop)
 
         vc.play(source, after=after)
+        st.playing_from(offset or 0)
+        if keep_paused:  # перемотали на паузе — остаёмся на паузе
+            vc.pause()
+            st.paused()
+        if offset is not None and st.panel:  # перемотка — та же песня, карточку правим на месте
+            try:
+                st.view = PlayerView(self, st, paused=keep_paused)
+                await st.panel.edit(view=st.view, allowed_mentions=discord.AllowedMentions.none())
+            except discord.HTTPException:
+                pass
+            return
         await self.send_panel(st)
+        if not track.live and (track.page_url or track.query):  # всё, что играло, — в общую подборку сервера
+            requester = track.requester.id if track.requester else 0
+            task = asyncio.create_task(add_picks(guild.id, [track], requester))
+            self.tasks.add(task)
+            task.add_done_callback(self.tasks.discard)
 
     async def on_track_end(self, guild: discord.Guild):
         st = self.state(guild.id)
         finished, reason = st.current, st.manual
         st.manual = None
+        if reason == "seek" and finished:
+            st.queue.appendleft(finished)
+            return await self.play_next(guild)
+        st.seek_to, st.seek_paused = None, False
+        if finished and reason is None and time.monotonic() - st.started < 2:
+            # трек оборвался сразу (поток не открылся) — при повторе трека это был бы бесконечный цикл
+            st.fail_streak += 1
+            if st.fail_streak >= 3:
+                st.fail_streak = 0
+                if st.loop == "track":
+                    st.loop = "off"
+                if st.channel:
+                    self.remember(st, await st.channel.send(f"⚠️ **{finished.name}** не играет — пропускаю"))
+                return await self.play_next(guild)
+        else:
+            st.fail_streak = 0
         if finished and reason not in ("stop", "back"):
             if st.loop == "track" and reason != "skip":
                 st.queue.appendleft(finished)
@@ -542,14 +862,43 @@ class Music(commands.Cog):
         else:
             await self.play_next(guild)
 
+    def seek(self, guild: discord.Guild, delta: int):
+        """Перемотать текущий трек на delta секунд: ffmpeg перезапускается с новой позиции."""
+        st, vc = self.state(guild.id), guild.voice_client
+        t = st.current
+        if not t or t.live or not vc or not (vc.is_playing() or vc.is_paused()):
+            return
+        target = st.position() + delta
+        if t.duration and target >= t.duration - 2:
+            return self.skip_current(guild)
+        st.seek_to = max(0.0, target)  # 0 — тоже перемотка (в начало); None — «новый трек»
+        st.seek_paused = vc.is_paused()
+        st.manual = "seek"
+        vc.stop()
+
+    async def stop_playing(self, guild: discord.Guild, text: str):
+        """⏹: очистить очередь и остановить звук, но остаться в канале."""
+        st = self.state(guild.id)
+        st.queue.clear()
+        st.loop = "off"
+        st.seek_to, st.seek_paused = None, False
+        vc = guild.voice_client
+        if vc and (vc.is_playing() or vc.is_paused()):
+            st.manual = "stop"  # только если after() точно сработает — иначе флаг остановил бы следующую песню
+            vc.stop()
+        st.current = None
+        await self.close_panel(st, text)
+
     async def stop_all(self, guild: discord.Guild, text: str = "⏹️ Музыка остановлена"):
         st = self.state(guild.id)
         st.queue.clear()
         st.loop = "off"
-        st.manual = "stop"
+        st.seek_to, st.seek_paused = None, False
         st.current = None
         if vc := guild.voice_client:
-            vc.stop()
+            if vc.is_playing() or vc.is_paused():
+                st.manual = "stop"
+                vc.stop()
             await vc.disconnect()
         await self.clear_messages(st)
 
@@ -580,6 +929,13 @@ class Music(commands.Cog):
                 except discord.HTTPException:
                     pass
 
+    @staticmethod
+    def retire(st: GuildMusic):
+        """Карточка удалена или закрыта — её кнопки больше не слушаем (иначе каждая песня оставляла бы их в памяти)."""
+        if st.view:
+            st.view.stop()
+            st.view = None
+
     async def send_panel(self, st: GuildMusic):
         if st.panel:
             try:
@@ -587,17 +943,34 @@ class Music(commands.Cog):
             except discord.HTTPException:
                 pass
             st.panel = None
-        if st.channel and st.current:
-            st.panel = await st.channel.send(embeds=panel_embeds(st), view=PlayerView(self, st))
+        self.retire(st)
+        if not (st.channel and st.current):
+            return
+        for cover in (True, False):  # Discord может не принять обложку — тогда карточка без неё
+            st.view = PlayerView(self, st, cover=cover)
+            try:
+                st.panel = await st.channel.send(view=st.view, allowed_mentions=discord.AllowedMentions.none())
+                return
+            except discord.Forbidden:
+                break
+            except discord.HTTPException:
+                if not cover:
+                    break
+        log.warning("Музыка: не получилось отправить карточку в #%s", getattr(st.channel, "name", "?"))
+        self.retire(st)
 
     async def close_panel(self, st: GuildMusic, text: str):
         if st.panel:
+            done = discord.ui.LayoutView(timeout=None)
+            done.add_item(discord.ui.Container(discord.ui.TextDisplay(text),
+                                               accent_colour=discord.Colour.from_rgb(*PANEL_RGB)))
             try:
-                await st.panel.edit(embeds=[discord.Embed(description=text, colour=COLOUR)], view=None)
+                await st.panel.edit(view=done, allowed_mentions=discord.AllowedMentions.none())
             except discord.HTTPException:
                 pass
             self.remember(st, st.panel)
             st.panel = None
+        self.retire(st)
 
     # ---------- команды ----------
     async def check_same(self, interaction: discord.Interaction) -> bool:
@@ -677,12 +1050,11 @@ class Music(commands.Cog):
                 guessed = await ai.guess_song(describe or query)
                 if guessed:
                     title, tracks = await asyncio.to_thread(resolve, guessed)
-        except vk_music.VKError as e:
-            return await self.reply(interaction, st, f"⚠️ ВК: {e}")
         except ai.AIError as e:
             return await self.reply(interaction, st, f"😕 Ничего не нашёл, а ИИ не помог: {e}")
         except Exception as e:
-            return await self.reply(interaction, st, f"⚠️ Не смог открыть: `{e}`")
+            log.info("Не смог открыть %r: %s", query, e)
+            return await self.reply(interaction, st, f"⚠️ {explain(e)}")
         if not tracks:
             return await self.reply(interaction, st, f"😕 Ничего не нашёл по запросу **{query or describe}**")
         if guessed:
@@ -707,29 +1079,31 @@ class Music(commands.Cog):
     async def play(self, interaction: discord.Interaction, query: str):
         await self.request(interaction, query)
 
-    async def show_picks(self, interaction: discord.Interaction):
-        """Кнопка ⭐ в панели комнаты и /picks: список подборки и кнопки."""
-        await interaction.response.send_message(embed=picks_embed(await picks(interaction.guild.id)),
-                                                view=PicksView(self), ephemeral=True, delete_after=300)
+    async def show_picks(self, interaction: discord.Interaction, mine: bool = False):
+        """Кнопка «Подборка» в панели комнаты и /picks: список и кнопки (общая ↔ моя)."""
+        items = await picks(interaction.guild.id, interaction.user.id if mine else 0)
+        await interaction.response.send_message(embed=picks_embed(items, mine), view=PicksView(self, mine),
+                                                ephemeral=True, delete_after=300)
 
-    async def play_picks(self, interaction: discord.Interaction):
+    async def play_picks(self, interaction: discord.Interaction, owner: int = 0):
         if not (channel := await self.precheck(interaction)):
             return
-        items = await picks(interaction.guild.id)
+        items = await picks(interaction.guild.id, owner)
         if not items:
             return await interaction.response.send_message("В подборке пока пусто — добавь песни ➕", ephemeral=True,
                                                            delete_after=30)
         await interaction.response.defer(thinking=True)
         tracks = [pick_track(p) for p in items]
         random.shuffle(tracks)
-        await self.enqueue(interaction, channel, tracks[:MAX_PLAYLIST], "подборка сервера",
+        await self.enqueue(interaction, channel, tracks[:MAX_PLAYLIST], "моя подборка" if owner else "общая подборка",
                            colour_title="⭐ Включена")
 
-    @app_commands.command(name="picks", description="Подборка песен сервера: включить, добавить, убрать")
+    @app_commands.command(name="picks", description="Подборки песен: общая (всё, что играло) и твоя личная")
+    @app_commands.describe(mine="Показать твою личную подборку")
     @app_commands.guild_only()
-    async def picks_cmd(self, interaction: discord.Interaction):
+    async def picks_cmd(self, interaction: discord.Interaction, mine: bool = False):
         if not await perms.deny(interaction, "music"):
-            await self.show_picks(interaction)
+            await self.show_picks(interaction, mine)
 
     @app_commands.command(name="radio", description="Включить радиостанцию")
     @app_commands.describe(station="Радиостанция из списка")
@@ -749,7 +1123,8 @@ class Music(commands.Cog):
         try:
             tracks = await asyncio.to_thread(search_genre, genre, count)
         except Exception as e:
-            return await self.reply(interaction, self.state(interaction.guild.id), f"⚠️ Не получилось: `{e}`")
+            note_yt_error(e)
+            return await self.reply(interaction, self.state(interaction.guild.id), f"⚠️ {explain(e)}")
         if not tracks:
             return await self.reply(interaction, self.state(interaction.guild.id), f"😕 Не нашёл треков в жанре **{genre}**")
         await self.enqueue(interaction, channel, tracks, genre, colour_title="🎧 Подборка")
@@ -778,11 +1153,14 @@ class Music(commands.Cog):
     async def pause(self, interaction: discord.Interaction):
         if await self.check_same(interaction):
             vc = interaction.guild.voice_client
+            st = self.state(interaction.guild.id)
             if vc.is_paused():
                 vc.resume()
+                st.resumed()
                 await interaction.response.send_message("▶️ Продолжаем", delete_after=30)
             else:
                 vc.pause()
+                st.paused()
                 await interaction.response.send_message("⏸️ Пауза", delete_after=30)
 
     @app_commands.command(name="queue", description="Показать очередь")
@@ -796,6 +1174,11 @@ class Music(commands.Cog):
         if await self.check_same(interaction):
             self.set_volume(interaction.guild, percent / 100)
             await interaction.response.send_message(f"🔊 Громкость {percent}%", delete_after=30)
+
+    @commands.Cog.listener()
+    async def on_ready(self):
+        if ICONS["pl_play"] == ICON_FALLBACK["pl_play"]:
+            await sync_icons(self.bot)
 
     @commands.Cog.listener()
     async def on_voice_state_update(self, member, before, after):
