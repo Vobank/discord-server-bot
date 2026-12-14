@@ -39,6 +39,7 @@ COGS = {
     "cogs.welcome_card": "welcome_card",
     "cogs.cinema": "cinema",
     "cogs.films": "cinema",
+    "cogs.cinema_host": "cinema",
     "cogs.applications": "applications",
     "cogs.adult_channels": "adult_channels",
     "cogs.family": "family",
