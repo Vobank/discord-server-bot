@@ -84,6 +84,7 @@ async def set_locked(ch: discord.VoiceChannel, locked: bool):
         for perm in GUEST_PERMS:
             setattr(ow, perm, False if locked else None)
         await ch.set_permissions(target, overwrite=ow if not ow.is_empty() else None)
+    show_lock(ch, locked)
     if locked:
         for m in [*ch.members, ch.guild.me]:  # бот тоже свой: иначе в закрытой комнате не сможет играть музыку
             if (not m.bot or m == ch.guild.me) and not admitted(ch, m):
@@ -93,6 +94,79 @@ async def set_locked(ch: discord.VoiceChannel, locked: bool):
                                             (ch.guild.id, ch.id)):
             if m := ch.guild.get_member(user_id):
                 await release(m)
+
+
+LOCK_EMOJI = "🔒"
+
+
+def lock_name(name: str, locked: bool, emoji: str | None) -> str:
+    """Название комнаты с замком: «🌍・Michael» ⇄ «🔒・Michael». emoji — значок, который вернуть при открытии.
+    Своё название без значка («Raid・Night») не портим: закрыли — «🔒・Raid・Night», открыли — снова «Raid・Night»."""
+    first, sep, rest = name.partition("・")
+    is_icon = bool(sep) and first and not any(ch.isalnum() for ch in first)
+    if locked:
+        if is_icon and first == LOCK_EMOJI:
+            return name
+        return f"{LOCK_EMOJI}・{rest if is_icon else name}"[:100]
+    if not (is_icon and first == LOCK_EMOJI):
+        return name
+    if "・" in rest:  # было своё название с «・» и без значка
+        return rest
+    return f"{emoji or '🔊'}・{rest}"[:100]
+
+
+def unlock_name(current: str, before: str | None, emoji: str | None) -> str:
+    """Название при открытии: прежнее, если его помним и после закрытия комнату не переименовали,
+    иначе — по значку («🔒・Misha・Pro» без памяти не отличить от своего названия с «・»)."""
+    if before and lock_name(before, True, emoji) == current:
+        return before
+    return lock_name(current, False, emoji)
+
+
+async def room_emoji(ch: discord.VoiceChannel) -> str:
+    """Значок комнаты из «Создать канал», через который её создали (для старых комнат — из соседнего)."""
+    row = await db.fetchone("SELECT emoji FROM temp_voice WHERE channel_id=?", (ch.id,))
+    if row and row[0]:
+        return row[0]
+    for (cid,) in await db.fetchall("SELECT channel_id FROM voice_creators"):
+        creator = ch.guild.get_channel(cid)
+        if creator and creator.category == ch.category and "・" in creator.name:
+            return creator.name.split("・")[0]
+    return "🔊"
+
+
+_RENAME_LOCKS: dict[int, asyncio.Lock] = {}
+_WANT_LOCKED: dict[int, bool] = {}
+_TASKS: set[asyncio.Task] = set()
+_BEFORE_LOCK: dict[int, str] = {}  # название до закрытия — вернуть его как было
+
+
+def show_lock(ch: discord.VoiceChannel, locked: bool):
+    """Сменить значок в названии. В фоне и по очереди: Discord переименовывает канал не чаще 2 раз за 10 минут,
+    поэтому быстрые «закрыть-открыть» ждут друг друга, а применяется последнее желание."""
+    _WANT_LOCKED[ch.id] = locked
+
+    async def run():
+        async with _RENAME_LOCKS.setdefault(ch.id, asyncio.Lock()):
+            room = ch.guild.get_channel(ch.id)
+            want = _WANT_LOCKED.get(ch.id)
+            if room is None or want is None:
+                return
+            emoji = await room_emoji(room)
+            if want:
+                new = lock_name(room.name, True, emoji)
+            else:
+                new = unlock_name(room.name, _BEFORE_LOCK.pop(ch.id, None), emoji)
+            if new != room.name:
+                if want:
+                    _BEFORE_LOCK[ch.id] = room.name
+                try:
+                    await room.edit(name=new, reason="Комнату закрыли" if want else "Комнату открыли")
+                except discord.HTTPException:
+                    pass
+    task = asyncio.create_task(run())
+    _TASKS.add(task)
+    task.add_done_callback(_TASKS.discard)
 
 
 async def set_hidden(ch: discord.VoiceChannel, hidden: bool):
@@ -464,7 +538,7 @@ def help_embed() -> discord.Embed:
             "ℹ️ **Инфо** — кто пущен, заблокирован, заглушен\n"
             "🙋 **Забрать комнату** — если хозяин ушёл, а ты остался\n\n"
             "🎵 **Музыка** — название, ссылка или опиши песню, ИИ угадает · 📻 **Радио** · 📄 **Очередь** · "
-            "⭐ **Подборка** песен сервера\n\n"
+            "⭐ **Подборка** — общая (всё, что играло) и твоя личная\n\n"
             "Музыку включает любой, кто в комнате, остальными кнопками пользуется хозяин. "
             "Ответы бота видишь только ты, и они исчезают сами.\n\n"
             "Панель бот раз в 2 минуты опускает вниз чата: старую убирает, новую присылает. "
@@ -611,7 +685,8 @@ class VoiceRooms(commands.Cog):
             f"{emoji}・{member.display_name}"[:100], category=creator.category, overwrites=overwrites,
             position=creator.position + 1, reason=f"Личная комната {member}",
         )
-        await db.execute("INSERT INTO temp_voice (channel_id, owner_id) VALUES (?,?)", (room.id, member.id))
+        await db.execute("INSERT INTO temp_voice (channel_id, owner_id, emoji) VALUES (?,?,?)",
+                         (room.id, member.id, emoji))
         try:
             await member.move_to(room)
         except discord.HTTPException:
