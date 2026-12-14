@@ -48,13 +48,13 @@ type are kept as they are below, with an English gloss in parentheses.
 | **Admin panel in Discord** | Giving and removing roles, warnings, timeouts, kick and ban with a reason chosen from the rules, announcements, members' birthdays, hints on "who should get which role" |
 | **Moderator panel** | A separate panel for moderators: punishments only, no dangerous buttons |
 | **New member card** | A welcome picture with the avatar and the member number. Your own background and colors |
-| **Music** | `/play` by name or link (YouTube, SoundCloud, VKontakte), playlists, genre selections, a panel with buttons |
-| **Personal voice rooms** | A member joins "Создать канал" (Create channel) and gets their own room: they can lock it, rename it, set a limit, invite or kick a person. An empty room is deleted automatically |
+| **Music** | `/play` by name or link (YouTube, VKontakte, SoundCloud), playlists, genres, radio. The player is one card: cover, title, volume, seeking, repeat. Collections: a shared one (everything that was played) and a personal one for each member |
+| **Personal voice rooms** | A member joins "Создать канал" (Create channel) and gets their own room: they can lock it (🔒 appears in its name), rename it, set a limit, invite or kick a person. An empty room is deleted automatically |
 | **Levels and achievements** | Levels for messages, roles for activity, achievements such as "Полуночник" (Night Owl) and "Меломан" (Music Lover), leaderboards |
 | **Birthdays** | Congratulations in the calendar, a birthday role for the day, holidays |
-| **Movie theater** | Screenings with an announcement and reminders, a movie card with a cover, a movie selection with voting, an event in "Мероприятия" (Events) |
+| **Movie theater** | Screenings with an announcement and reminders, a movie card with a cover, finding a movie by title or by actor, a movie selection with voting, an event in "Мероприятия" (Events). A host remote in the cinema hall: quiet mode, "raise hand", give the floor |
 | **Staff applications** | A questionnaire for moderators and administrators, review with buttons, a voice channel for the interview |
-| **Family** | For GTA RP and similar games: family applications, HR, a probation period |
+| **Family** | For GTA RP and similar games: family applications, HR, a probation period, a vehicle pool and contracts: gathering a crew on a timer, shares of bills and money, a shadow list, a weekly report |
 | **Protection** | Flood, repeats, mass mentions, phishing links, raids, new accounts |
 | **Ideas and hall of fame** | Ideas with voting, best messages by reactions, a weekly digest, `/remind` reminders |
 | **Photo-only channels** | In "screenshots" channels the bot deletes messages without pictures |
@@ -352,7 +352,10 @@ Most features work with buttons in channels: the questionnaire, the admin panel,
 
 | For everyone | |
 |---|---|
-| `/play` `/genre` `/skip` `/pause` `/queue` `/volume` `/stop` | music |
+| `/play` `/genre` `/radio` `/skip` `/pause` `/queue` `/volume` `/stop` | music |
+| `/picks` (`mine: True` for your own) | song collections: the shared one and yours |
+| `/contracts-report` | family contracts for a week: bills, money, treasury |
+| `/cinema-remote` | cinema hall remote (quiet mode and giving the floor are for hosts) |
 | `/room ...` | your own voice room: name, limit, lock, invite, kick |
 | `/rank` `/top` `/achievements` | level, top, achievements |
 | `/birthday set` `/birthday list` `/birthday privacy` | birthdays |
@@ -396,6 +399,9 @@ Publish the update): the others update themselves within a minute.
 | The bot does not see members or the message text | Server Members Intent and Message Content Intent are not enabled (step 1). **Подключение** (Connection) shows which of them is off |
 | The bot does not give roles | The bot's role must be above the roles it gives: Server Settings → Roles |
 | No slash commands | Wait a minute after the first start and restart Discord (Ctrl+R) |
+| YouTube: "Sign in to confirm you're not a bot" | YouTube blocks the bot's server (most often on hosting). The bot then looks for the song on VK and SoundCloud by itself. To get YouTube back: sign in to YouTube in a browser, export the cookies to `cookies.txt` with an extension such as "Get cookies.txt LOCALLY", put the file next to the bot and set its path in **Функции → Музыка → Cookies YouTube** (`YT_COOKIES` in `.env`) |
+| VK music does not play | It needs a VKontakte key (**Функции → Музыка**). "Token is invalid" means you need a new key |
+| A member rejoined and the questionnaire says "already filled in" | The bot now remembers the roles of members who leave and gives them back on return. It does not return admin or moderator roles: the administration gives those |
 | Music does not play | The installer installs FFmpeg itself. If that failed: `winget install Gyan.FFmpeg` and reboot. The path to FFmpeg can be set in **Функции → Музыка** (Features → Music) |
 | Pictures are not drawn after enabling without internet | Windows (Smart App Control) sometimes blocks the image library without a network. Restart the bot when the internet is back |
 | Bot errors | The bot writes them to the log channel in the admin area and to the **Журнал** (Log) |
@@ -441,6 +447,8 @@ Everything below is changed in the panel. The files are useful for a backup or f
 - Checking a panel section without starting a real bot:
   `python -m manager.devtools check <section>`.
 - Checking that every setting is editable in the panel: `python -m manager.coverage`.
+- Tests: `python -m pytest tests` (contracts, player, rooms, cinema remote; no Discord needed).
+- Player icons: `python tools/make_icons.py` draws `assets/icons/*.png`; the bot uploads them as application emojis.
 
 ## License
 
