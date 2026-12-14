@@ -237,7 +237,7 @@ def is_image(data: bytes | None) -> bool:
     try:
         from PIL import Image
         import io
-        Image.open(io.BytesIO(data)).verify()
+        Image.open(io.BytesIO(data)).load()  # load, а не verify: verify не замечает недокачанный JPEG
         return True
     except Exception:
         return False
