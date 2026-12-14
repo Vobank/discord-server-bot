@@ -258,6 +258,25 @@ class View(Page):
         self.bind_entry(row.right, "s:family.after_category_id", 28, kind="id",
                         placeholder="Необязательно").pack(side="left")
 
+        block = self._block_header(exp, "Контракты",
+                                   "Канал контрактов: взяли контракт — бот зовёт семью и собирает состав, каждый "
+                                   "указывает свои векселя, раз в неделю — отчёт за неделю.")
+        row = exp.row("Сбор состава", "Сколько минут бот ждёт, пока люди нажмут «Иду». Взявший может начать раньше.")
+        self._spin(row.right, "s:family.contracts.gather_minutes", 1, 120, unit="мин")
+        row = exp.row("Кругов оповещения",
+                      "Если никто не присоединился — бот зовёт ещё раз. После последнего круга контракт уходит "
+                      "в теневой список.")
+        self._spin(row.right, "s:family.contracts.gather_rounds", 1, 5, width=4)
+        row = exp.row("Процент в казну", "Сколько процентов векселей и денег каждый скидывает в казну (0 — не считать).")
+        self._spin(row.right, "s:family.contracts.treasury_percent", 0, 100, unit="%")
+        row = exp.row("Недельный отчёт", "День и час, когда бот публикует итоги прошлой недели в канале контрактов.")
+        self.bind_combo(row.right, "s:family.contracts.report_weekday", WEEKDAYS, 13).pack(side="left")
+        self.bind_combo(row.right, "s:family.contracts.report_hour", HOURS, 7).pack(side="left", padx=(px(8), 0))
+        row = exp.row("Кого звать на контракт",
+                      "Роль, которую бот упоминает при сборе. Пусто — роль участника семьи.")
+        self.bind_entry(row.right, "s:family.contracts.ping_role", 28, placeholder="Роль участника семьи").pack(
+            side="left")
+
         block = self._block_header(exp, "Роли руководства",
                                    "Участники с этими ролями рассматривают заявки; отмеченные упоминаются при "
                                    "каждой новой заявке.")
