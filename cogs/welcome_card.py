@@ -3,6 +3,7 @@
 Цвета и надписи — в настройках (theme)."""
 import asyncio
 import io
+import logging
 import os
 import random
 
@@ -13,6 +14,8 @@ from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
 import config
 import db
+
+log = logging.getLogger(__name__)
 
 W, H = 1100, 400
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -177,8 +180,29 @@ async def next_number(guild: discord.Guild) -> int:
     return number
 
 
+def _placeholder_avatar() -> bytes:
+    out = io.BytesIO()
+    Image.new("RGBA", (256, 256), (*ACCENT, 255)).save(out, "PNG")
+    return out.getvalue()
+
+
+async def fetch_avatar(member: discord.abc.User) -> bytes:
+    """Аватар для карточки. CDN иногда отдаёт 404 (аватар только что сменили / ещё не разъехался),
+    поэтому пробуем серверный → обычный → стандартный, а в крайнем случае рисуем заглушку."""
+    seen = set()
+    for asset in (member.display_avatar, getattr(member, "avatar", None), member.default_avatar):
+        if asset is None or asset.url in seen:
+            continue
+        seen.add(asset.url)
+        try:
+            return await asset.replace(size=256, format="png").read()
+        except (discord.HTTPException, ValueError):
+            continue
+    return _placeholder_avatar()
+
+
 async def make_card(member: discord.Member, number: int) -> discord.File:
-    avatar = await member.display_avatar.replace(size=256, format="png").read()
+    avatar = await fetch_avatar(member)
     data = await asyncio.to_thread(render, avatar, member.display_name, number, member.guild.name)
     return discord.File(io.BytesIO(data), filename="welcome.png")
 
@@ -194,8 +218,14 @@ class WelcomeCard(commands.Cog):
         channel = discord.utils.get(member.guild.text_channels, name=config.CH_JOINS)
         if not channel:
             return
-        await channel.send(f"Привет, {member.mention}! Рады видеть тебя на сервере **{member.guild.name}** 🎉",
-                           file=await make_card(member, await next_number(member.guild)))
+        text = f"Привет, {member.mention}! Рады видеть тебя на сервере **{member.guild.name}** 🎉"
+        try:
+            card = await make_card(member, await next_number(member.guild))
+        except Exception:
+            log.exception("Не удалось нарисовать карточку приветствия для %s", member)
+            await channel.send(text)
+            return
+        await channel.send(text, file=card)
 
     @app_commands.command(name="welcome-test", description="Показать карточку приветствия на себе")
     @app_commands.default_permissions(administrator=True)

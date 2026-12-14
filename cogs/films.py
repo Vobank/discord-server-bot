@@ -261,7 +261,10 @@ async def autofill(guild: discord.Guild, fid: int, overwrite: bool = False) -> s
     if not f["poster"]:
         data = await ai.poster(f["title"], info)
         if data:
-            updates["poster"] = await asyncio.to_thread(film_card.shrink_poster, data)
+            try:
+                updates["poster"] = await asyncio.to_thread(film_card.shrink_poster, data)
+            except (OSError, ValueError):  # картинка докачалась не до конца — обложку пропускаем
+                pass
     if updates:
         await db.execute(f"UPDATE films SET {', '.join(k + '=?' for k in updates)} WHERE id=?", (*updates.values(), fid))
         await update_card(guild, fid)
