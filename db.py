@@ -68,7 +68,8 @@ CREATE TABLE IF NOT EXISTS voice_creators (
 );
 CREATE TABLE IF NOT EXISTS temp_voice (
     channel_id INTEGER PRIMARY KEY,
-    owner_id INTEGER
+    owner_id INTEGER,
+    emoji TEXT
 );
 CREATE TABLE IF NOT EXISTS voice_waiting (
     guild_id INTEGER, user_id INTEGER, channel_id INTEGER, msg_id INTEGER,
@@ -148,6 +149,9 @@ async def init(path: str = "bot.db"):
     cols = [r[1] for r in await (await _conn.execute("PRAGMA table_info(fleet)")).fetchall()]
     if cols and "vtype" not in cols:
         await _conn.execute("ALTER TABLE fleet ADD COLUMN vtype TEXT")
+    cols = [r[1] for r in await (await _conn.execute("PRAGMA table_info(temp_voice)")).fetchall()]
+    if "emoji" not in cols:  # значок комнаты — вернуть его вместо 🔒, когда комнату откроют
+        await _conn.execute("ALTER TABLE temp_voice ADD COLUMN emoji TEXT")
     cols = [r[1] for r in await (await _conn.execute("PRAGMA table_info(cinema_sessions)")).fetchall()]
     if "created_ts" not in cols:
         await _conn.execute("ALTER TABLE cinema_sessions ADD COLUMN created_ts INTEGER DEFAULT 0")
