@@ -28,7 +28,8 @@ os.makedirs(RUNTIME, exist_ok=True)
 
 # что НЕ входит в обновление кода (у каждого ПК своё)
 LOCAL_FILES = {".env", "host.json", "bot.db", "bot.log", "version.txt", "bot.db-journal"}
-LOCAL_DIRS = {".venv", "runtime", "__pycache__", ".git", "backups", "node_modules", ".wrangler"}
+LOCAL_DIRS = {".venv", "runtime", "__pycache__", ".git", "backups", "node_modules", ".wrangler",
+              ".claude", ".pytest_cache", ".ruff_cache"}  # заметки и кэши инструментов — не код бота
 
 
 def host_info() -> dict:
