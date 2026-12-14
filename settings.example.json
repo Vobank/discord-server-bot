@@ -135,7 +135,17 @@
       ["HR Manager", "#F1C40F", true]
     ],
     "probation_role": "⏰ Испытательный срок",
-    "member_role": "🧡 Семья"
+    "member_role": "🧡 Семья",
+    "transport_channel": "🚗・автопарк",
+    "contracts_channel": "🎯・контракты",
+    "contracts": {
+      "gather_minutes": 10,
+      "gather_rounds": 2,
+      "treasury_percent": 0,
+      "report_weekday": 0,
+      "report_hour": 12,
+      "ping_role": ""
+    }
   },
 
   "applications": {

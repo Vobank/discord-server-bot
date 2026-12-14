@@ -107,6 +107,18 @@ CREATE TABLE IF NOT EXISTS streams (
     guild_id INTEGER, user_id INTEGER, thread_id INTEGER, game TEXT, started INTEGER,
     PRIMARY KEY (guild_id, user_id)
 );
+CREATE TABLE IF NOT EXISTS contracts (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    guild_id INTEGER, name TEXT, bills INTEGER DEFAULT 0, reward INTEGER DEFAULT 0,
+    duration INTEGER DEFAULT 0, ttl INTEGER DEFAULT 0, status TEXT DEFAULT 'open',
+    leader_id INTEGER, expires_at INTEGER, gather_until INTEGER, gather_round INTEGER DEFAULT 0,
+    started_at INTEGER, ends_at INTEGER, finished_at INTEGER, msg_id INTEGER, ends_notified INTEGER DEFAULT 0,
+    created_by INTEGER, created_at INTEGER
+);
+CREATE TABLE IF NOT EXISTS contract_members (
+    contract_id INTEGER, user_id INTEGER, bills INTEGER DEFAULT 0, joined_at INTEGER,
+    PRIMARY KEY (contract_id, user_id)
+);
 CREATE TABLE IF NOT EXISTS song_picks (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     guild_id INTEGER, title TEXT, url TEXT, duration INTEGER, thumbnail TEXT, author TEXT,
@@ -139,6 +151,13 @@ async def init(path: str = "bot.db"):
     cols = [r[1] for r in await (await _conn.execute("PRAGMA table_info(cinema_sessions)")).fetchall()]
     if "created_ts" not in cols:
         await _conn.execute("ALTER TABLE cinema_sessions ADD COLUMN created_ts INTEGER DEFAULT 0")
+    # контракты раньше жили в автопарке (fleet, kind='contract') — переносим незавершённые один раз
+    done = await (await _conn.execute("SELECT 1 FROM settings WHERE guild_id=0 AND key='contracts_migrated'")).fetchone()
+    if not done:
+        await _conn.execute("INSERT INTO contracts (guild_id, name, reward, status, created_at) "
+                            "SELECT guild_id, name, 0, 'open', created_at FROM fleet "
+                            "WHERE kind='contract' AND done=0")
+        await _conn.execute("INSERT OR REPLACE INTO settings (guild_id, key, value) VALUES (0, 'contracts_migrated', '1')")
     await _conn.commit()
 
 
@@ -155,6 +174,20 @@ async def set_setting(guild_id: int, key: str, value: str):
 async def execute(sql: str, params=()):
     await _conn.execute(sql, params)
     await _conn.commit()
+
+
+async def execute_count(sql: str, params=()) -> int:
+    """Выполнить и вернуть, сколько строк изменилось (для «UPDATE … WHERE status=…» — кто успел первым)."""
+    cur = await _conn.execute(sql, params)
+    await _conn.commit()
+    return cur.rowcount
+
+
+async def insert(sql: str, params=()) -> int:
+    """INSERT, возвращает id новой строки."""
+    cur = await _conn.execute(sql, params)
+    await _conn.commit()
+    return cur.lastrowid
 
 
 async def fetchone(sql: str, params=()):

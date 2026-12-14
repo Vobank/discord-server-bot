@@ -1,8 +1,7 @@
-"""🚗 Автопарк и контракты семьи (Секта): один канал, два раздела.
+"""🚗 Автопарк семьи (Секта). Контракты — в cogs/contracts.py (свой канал).
 Автопарк: транспорт по типам (машины, вертолёты, мотоциклы, лодки — типы можно добавлять свои). У каждой единицы
 видно, свободна ли она и кто взял. «Взять» — за тобой, «вернуть» — снова свободна. Ведётся история: кто, когда взял
 и когда вернул.
-Контракты: взять, отметить выполненным, открыть заново — тоже с историей.
 Добавляют, берут и возвращают все из семьи. Кнопки работают после перезапуска; выбор типа/машины — личное окошко."""
 import json
 import logging
@@ -16,7 +15,8 @@ import config
 import db
 
 log = logging.getLogger(__name__)
-CHANNELS = {"transport": "🚗・автопарк", "contracts": "🎯・контракты"}
+CHANNELS = {"transport": config.S["family"].get("transport_channel") or "🚗・автопарк",
+            "contracts": config.S["family"].get("contracts_channel") or "🎯・контракты"}
 COLOUR = discord.Colour.from_rgb(*config.ACCENT)
 DEFAULT_TYPES = [{"name": "Машины", "emoji": "🚗"}, {"name": "Вертолёты", "emoji": "🚁"},
                  {"name": "Мотоциклы", "emoji": "🏍️"}, {"name": "Лодки", "emoji": "🚤"}]
@@ -58,12 +58,6 @@ async def transport(guild_id: int, vtype: str | None = None) -> list[dict]:
     rows = await db.fetchall(q + " ORDER BY vtype, id", args)
     keys = ("id", "vtype", "name", "note", "taken_by", "taken_at")
     return [dict(zip(keys, r)) for r in rows]
-
-
-async def contracts(guild_id: int) -> list[dict]:
-    rows = await db.fetchall("SELECT id, name, note, taken_by, taken_at, done FROM fleet "
-                             "WHERE guild_id=? AND kind='contract' ORDER BY done, id", (guild_id,))
-    return [dict(zip(("id", "name", "note", "taken_by", "taken_at", "done"), r)) for r in rows]
 
 
 # ---------- история ----------
@@ -228,95 +222,6 @@ class AddTransportModal(discord.ui.Modal, title="➕ Добавить транс
         await update_panels(interaction.guild)
 
 
-# ---------- панель контрактов ----------
-async def contracts_embed(guild: discord.Guild) -> discord.Embed:
-    rows = await contracts(guild.id)
-    e = discord.Embed(title="🎯 Контракты семьи", colour=COLOUR,
-                      description="Жми **🎯 Взять / выполнить** — выбери контракт. **➕ Добавить** — новый.")
-    for r in rows[:20]:
-        note = f" · {r['note']}" if r["note"] else ""
-        if r["done"]:
-            status = f"✅ выполнил <@{r['taken_by']}>" if r["taken_by"] else "✅ выполнен"
-        elif r["taken_by"]:
-            status = f"🔴 взял <@{r['taken_by']}> <t:{r['taken_at']}:R>"
-        else:
-            status = "🟢 свободен"
-        e.add_field(name=f"🎯 {r['name']}{note}", value=status, inline=False)
-    free = sum(1 for r in rows if not r["taken_by"] and not r["done"])
-    done = sum(1 for r in rows if r["done"])
-    e.set_footer(text=f"Всего: {len(rows)} · свободно: {free} · выполнено: {done}")
-    return e
-
-
-class ContractsPanel(discord.ui.View):
-    def __init__(self):
-        super().__init__(timeout=None)
-
-    async def interaction_check(self, interaction: discord.Interaction) -> bool:
-        if in_family(interaction.user):
-            return True
-        await interaction.response.send_message("Это для участников семьи 🙂", ephemeral=True, delete_after=15)
-        return False
-
-    @discord.ui.select(placeholder="🎯 Взять, выполнить или открыть контракт", custom_id="g2:contract",
-                       options=[discord.SelectOption(label="-")])
-    async def toggle(self, interaction: discord.Interaction, select):
-        if select.values[0] == "none":
-            return await interaction.response.defer()
-        row = await db.fetchone("SELECT id, name, taken_by, done FROM fleet WHERE id=? AND kind='contract'",
-                                (int(select.values[0]),))
-        if not row:
-            return await interaction.response.send_message("Контракт удалён", ephemeral=True, delete_after=15)
-        fid, name, taken_by, done = row
-        uid = interaction.user.id
-        if done:
-            await db.execute("UPDATE fleet SET done=0, taken_by=NULL, taken_at=NULL WHERE id=?", (fid,))
-            msg = f"🔄 Контракт **{name}** снова открыт"
-        elif not taken_by:
-            await db.execute("UPDATE fleet SET taken_by=?, taken_at=? WHERE id=?", (uid, int(time.time()), fid))
-            await log_take(interaction.guild.id, {"id": fid, "name": name}, "contract", uid)
-            msg = f"🎯 Ты взял контракт **{name}**"
-        elif taken_by == uid:
-            await db.execute("UPDATE fleet SET done=1 WHERE id=?", (fid,))
-            await log_return(interaction.guild.id, fid)
-            msg = f"✅ Контракт **{name}** выполнен!"
-        else:
-            return await interaction.response.send_message(f"🎯 **{name}** взял <@{taken_by}>", ephemeral=True,
-                                                           delete_after=20)
-        await interaction.response.send_message(msg, ephemeral=True, delete_after=20)
-        await update_panels(interaction.guild)
-
-    @discord.ui.button(label="Добавить контракт", emoji="➕", style=discord.ButtonStyle.success, custom_id="g2:c:add")
-    async def add(self, interaction: discord.Interaction, _):
-        await interaction.response.send_modal(AddContractModal())
-
-    @discord.ui.button(label="Убрать", emoji="🗑️", custom_id="g2:c:del")
-    async def remove(self, interaction: discord.Interaction, _):
-        rows = await contracts(interaction.guild.id)
-        if not rows:
-            return await interaction.response.send_message("Список пуст", ephemeral=True, delete_after=15)
-        await interaction.response.send_message("Что убрать?", view=RemoveView(rows), ephemeral=True, delete_after=120)
-
-    @discord.ui.button(label="История", emoji="📜", custom_id="g2:c:hist")
-    async def hist(self, interaction: discord.Interaction, _):
-        await interaction.response.send_message(embed=await history_embed(interaction.guild, "contract"),
-                                                ephemeral=True, delete_after=120)
-
-
-class AddContractModal(discord.ui.Modal, title="➕ Добавить контракт"):
-    name = discord.ui.TextInput(label="Контракт", placeholder="Например: Перевозка груза в порт", max_length=100)
-    note = discord.ui.TextInput(label="Награда / заметка", required=False, max_length=100,
-                                placeholder="Например: 50 000$")
-
-    async def on_submit(self, interaction: discord.Interaction):
-        await db.execute("INSERT INTO fleet (guild_id, kind, name, note, created_at) VALUES (?,?,?,?,?)",
-                         (interaction.guild.id, "contract", self.name.value.strip()[:100],
-                          self.note.value.strip()[:100] or None, int(time.time())))
-        await interaction.response.send_message(f"✅ Добавил контракт: **{self.name.value.strip()}**", ephemeral=True,
-                                                delete_after=15)
-        await update_panels(interaction.guild)
-
-
 # ---------- убрать и история (общее) ----------
 class RemoveView(discord.ui.View):
     def __init__(self, rows: list[dict]):
@@ -372,23 +277,9 @@ async def channel_for(guild: discord.Guild, which: str) -> discord.TextChannel |
     return ch
 
 
-def contracts_panel_view(rows: list[dict]) -> "ContractsPanel":
-    cv = ContractsPanel()
-    cv.toggle.options = [discord.SelectOption(
-        label=r["name"][:100], value=str(r["id"]),
-        description=("выполнен" if r["done"] else "занят" if r["taken_by"] else "свободен"),
-        emoji="✅" if r["done"] else ("🔴" if r["taken_by"] else "🟢")) for r in rows[:25]] \
-        or [discord.SelectOption(label="Пока нет контрактов — добавь первый", value="none")]
-    cv.toggle.disabled = not rows
-    return cv
-
-
 async def update_panels(guild: discord.Guild):
     tch = await channel_for(guild, "transport")
-    cch = await channel_for(guild, "contracts")
-    plan = [(tch, "garage_transport_msg", await transport_embed(guild), TransportPanel()),
-            (cch, "garage_contracts_msg", await contracts_embed(guild),
-             contracts_panel_view(await contracts(guild.id)))]
+    plan = [(tch, "garage_transport_msg", await transport_embed(guild), TransportPanel())]
     for ch, key, embed, view in plan:
         if not ch:
             continue
@@ -407,7 +298,6 @@ class Garage(commands.Cog):
     def __init__(self, bot: commands.Bot):
         self.bot = bot
         bot.add_view(TransportPanel())
-        bot.add_view(ContractsPanel())
 
     @commands.Cog.listener()
     async def on_ready(self):
@@ -425,6 +315,8 @@ class Garage(commands.Cog):
         await interaction.response.defer(ephemeral=True)
         await update_panels(interaction.guild)
         tch = await channel_for(interaction.guild, "transport")
+        if contracts := self.bot.get_cog("Contracts"):
+            await contracts.refresh_panel(interaction.guild)
         await interaction.followup.send(f"✅ Готово: {tch.mention} и канал контрактов" if tch
                                         else "⚠️ Нет категории семьи/секты", ephemeral=True)
 
