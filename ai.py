@@ -149,6 +149,28 @@ async def film_candidates(query: str, kind: str = "фильм", hints: str = "")
     return items[:5]
 
 
+async def films_by_actor(actor: str, kind: str = "фильм") -> list[dict]:
+    """До 10 самых известных работ актёра/актрисы (новые — первыми), в том же виде, что film_candidates."""
+    data = await ask_json(
+        f"Человек ищет, что посмотреть с актёром или актрисой «{actor[:100]}» (он мог ошибиться в имени). "
+        f"Предпочтительно: {kind}. Перечисли до 10 самых известных работ этого человека, которые можно посмотреть "
+        "(фильмы, сериалы, мультфильмы, аниме — без игр и шоу), сначала новые. Если имя неоднозначно — "
+        "возьми самого известного. Верни JSON:\n"
+        '{"actor": полное имя по-русски,\n'
+        ' "items": [{"title": название на русском, "original": оригинальное название или "",\n'
+        ' "year": год (у сериала — годы показа), "kind": одно из: фильм, сериал, мультфильм, мультсериал, аниме, '
+        'аниме-фильм,\n "country": страна по-русски, "seasons": у сериала — число сезонов, иначе null,\n'
+        ' "episodes": у сериала — всего серий, иначе null, "wiki_ru": "",\n'
+        ' "note": роль актёра, 2–6 слов}]}', search=True)
+    items = []
+    for it in data.get("items") or []:
+        if isinstance(it, dict) and str(it.get("title") or "").strip():
+            items.append({k: (str(it.get(k) or "").strip()) for k in ("title", "original", "year", "kind", "country",
+                                                                     "wiki_ru", "note")}
+                         | {"seasons": _int(it.get("seasons")), "episodes": _int(it.get("episodes"))})
+    return items[:10]
+
+
 async def wiki_article(title: str, kind: str) -> tuple[str, str]:
     """Статья русской Википедии о фильме: (название статьи, начало в вики-разметке — карточка и вступление).
     Википедия свежее знаний ИИ: там есть число сезонов и серий, годы показа."""

@@ -350,7 +350,10 @@ class SuggestModal(discord.ui.Modal):
             discord.SelectOption(label="Найти с ИИ", emoji="🤖", value="ai", default=smart,
                                  description="Покажу похожие варианты — выберешь точный, карточку заполню сам"),
             discord.SelectOption(label="Добавить как написал", emoji="✅", value="plain", default=not smart,
-                                 description="Без ИИ — карточку можно дозаполнить потом")])
+                                 description="Без ИИ — карточку можно дозаполнить потом")]
+            + ([discord.SelectOption(label="Найти по актёру", emoji="🎭", value="actor",
+                                     description="В «Название» впиши имя актёра — покажу фильмы с ним")]
+               if smart else []))
         self.add_item(discord.ui.Label(text="Как добавить", component=self.mode))
         self.year = discord.ui.TextInput(required=False, max_length=10, placeholder="2013")
         self.add_item(discord.ui.Label(text="Год (если знаешь)", component=self.year))
@@ -362,8 +365,12 @@ class SuggestModal(discord.ui.Modal):
     async def on_submit(self, interaction: discord.Interaction):
         kind = (self.kind.values or ["movie"])[0]
         hints = {"year": self.year.value.strip(), "duration": self.length.value.strip()}
-        if (self.mode.values or ["plain"])[0] == "ai" and ai.ready():
-            return await ai_search(interaction, self.film.value, kind, hints)
+        mode = (self.mode.values or ["plain"])[0]
+        if mode in ("ai", "actor") and ai.ready():
+            return await ai_search(interaction, self.film.value, kind, hints, by_actor=mode == "actor")
+        if mode == "actor":  # ИИ отключился, пока заполняли окно — имя актёра фильмом не добавляем
+            return await interaction.response.send_message("Поиск по актёру сейчас недоступен — напиши название "
+                                                           "фильма", ephemeral=True, delete_after=30)
         await interaction.response.defer(ephemeral=True, thinking=True)
         await done(interaction, await add_plain(interaction, self.film.value, kind, hints), 30)
 
@@ -448,27 +455,36 @@ async def load_flow(interaction: discord.Interaction, stage: str) -> dict | None
     return json.loads(row[1])
 
 
-async def ai_search(interaction: discord.Interaction, query: str, kind: str, hints: dict):
+async def ai_search(interaction: discord.Interaction, query: str, kind: str, hints: dict, by_actor: bool = False):
+    """Варианты от ИИ по названию — или, если by_actor, фильмы с этим актёром."""
     query = re.sub(r"\s+", " ", query).strip()[:100]
     if len(normalize(query)) < 2:
-        return await interaction.response.send_message("⚠️ Напиши нормальное название фильма 🙂", ephemeral=True,
-                                                       delete_after=GONE)
-    await interaction.response.send_message(
-        embed=waiting(f"🤖 Ищу «**{query}**» — 10–30 секунд. Покажу похожие варианты, выберешь точный."),
-        ephemeral=True)
+        what = "имя актёра" if by_actor else "нормальное название фильма"
+        return await interaction.response.send_message(f"⚠️ Напиши {what} 🙂", ephemeral=True, delete_after=GONE)
+    text = (f"🎭 Ищу фильмы с «**{query}**» — 10–30 секунд. Выберешь, что добавить." if by_actor else
+            f"🤖 Ищу «**{query}**» — 10–30 секунд. Покажу похожие варианты, выберешь точный.")
+    await interaction.response.send_message(embed=waiting(text), ephemeral=True)
     problem, items = "", []
     try:
-        items = await ai.film_candidates(query, TYPES[kind][1].lower(),
-                                         ", ".join(f"{k}: {v}" for k, v in hints.items() if v))
+        if by_actor:
+            items = await ai.films_by_actor(query, TYPES[kind][1].lower())
+        else:
+            items = await ai.film_candidates(query, TYPES[kind][1].lower(),
+                                             ", ".join(f"{k}: {v}" for k, v in hints.items() if v))
     except ai.AIError as e:
         problem = str(e)
-    await interaction.edit_original_response(embed=pick_embed(query, items, problem), view=pick_view(items))
+    await interaction.edit_original_response(embed=pick_embed(query, items, problem, by_actor),
+                                             view=pick_view(items, by_actor))
     msg = await interaction.original_response()
     await save_flow(msg.id, interaction.guild.id, interaction.user.id, "pick",
-                    {"query": query, "kind": kind, "hints": hints, "items": items})
+                    {"query": query, "kind": kind, "hints": hints, "items": items, "actor": by_actor})
 
 
-def pick_embed(query: str, items: list[dict], problem: str = "") -> discord.Embed:
+def pick_embed(query: str, items: list[dict], problem: str = "", by_actor: bool = False) -> discord.Embed:
+    if not items and by_actor:
+        text = f"😕 Не нашёл фильмов с «**{query}**»" + (f" ({problem})" if problem else "") + \
+               ".\nПроверь имя актёра и попробуй ещё раз."
+        return discord.Embed(title="🎭 Фильмы с актёром", description=text, colour=COLOUR)
     if not items:
         text = f"😕 Не нашёл ничего похожего на «**{query}**»" + (f" ({problem})" if problem else "") + \
                ".\nМожно добавить как написал — кнопкой ниже."
@@ -476,13 +492,15 @@ def pick_embed(query: str, items: list[dict], problem: str = "") -> discord.Embe
     lines = [f"**{i}. {c['title']}**" + (f" ({c['year']})" if c["year"] else "")
              + (f" — *{c['original']}*" if c["original"] and c["original"] != c["title"] else "")
              + f"\n　{candidate_line(c)}" for i, c in enumerate(items, 1)]
-    return discord.Embed(title=f"🤖 Что нашёл по «{query}»",
+    return discord.Embed(title=f"🎭 Фильмы с «{query}»" if by_actor else f"🤖 Что нашёл по «{query}»",
                          description="\n".join(lines) + "\n\n👇 **Выбери точный вариант** — ИИ может ошибаться, "
                                                         "поэтому решаешь ты.", colour=COLOUR)
 
 
-def pick_view(items: list[dict]) -> "PickFilmView":
+def pick_view(items: list[dict], by_actor: bool = False) -> "PickFilmView":
     view = PickFilmView()
+    if by_actor:  # «добавить как написал» добавило бы имя актёра как фильм
+        view.remove_item(view.plain)
     if items:
         view.pick.options = [
             discord.SelectOption(label=(f"{c['title']} ({c['year']})" if c["year"] else c["title"])[:100],
@@ -581,7 +599,8 @@ async def add_chosen(interaction: discord.Interaction, c: dict, kind: str, info:
         await interaction.response.edit_message(embed=wait, view=None)
     g, user = interaction.guild, interaction.user
     seasons, episodes = c["seasons"], c["episodes"]
-    base = {"year": info.get("year") or c["year"], "country": info.get("country") or c["country"],
+    # год и страна — из выбранного варианта: второй ответ ИИ иногда путает год (2024 → 2026)
+    base = {"year": c["year"] or info.get("year"), "country": c["country"] or info.get("country"),
             "description": info.get("description"),
             "duration": serial_length(seasons, episodes) if kind in SERIALS else info.get("duration")}
     if split and seasons:
