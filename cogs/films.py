@@ -21,7 +21,7 @@ import time
 import aiohttp
 import discord
 from discord import app_commands
-from discord.ext import commands
+from discord.ext import commands, tasks
 
 import ai
 import config
@@ -50,8 +50,43 @@ POPULAR_TOP = 5
 GONE = 15        # через сколько секунд исчезают ответы бота
 MENU_GONE = 300  # меню и списки — дольше, чтобы успеть выбрать
 FIELDS = "id, title, count, suggested_by, watched_before, watched_at, genre, genres, year, country, duration, " \
-         "description, poster, card_msg, author_id, status, episodes_total, episodes_watched"
+         "description, poster, card_msg, author_id, status, episodes_total, episodes_watched, themes"
 SERIALS = {"series", "cartoon_series", "anime"}  # у них считаем серии
+
+
+# Праздники: (эмодзи, название, (месяц, день), за сколько дней до показывать, сколько дней после, о чём фильмы).
+# В это время сверху подборки — полка «🎄 Скоро Новый год» с подходящими фильмами из нашего списка.
+HOLIDAYS = {
+    "newyear": ("🎄", "Новый год", (12, 31), 30, 10, "новогодние и рождественские фильмы"),
+    "valentine": ("💘", "День святого Валентина", (2, 14), 14, 1, "романтика, фильмы про любовь"),
+    "feb23": ("🎖️", "23 февраля", (2, 23), 10, 1, "про армию и военных, боевики"),
+    "march8": ("💐", "8 Марта", (3, 8), 14, 1, "к женскому дню: про женщин, романтические комедии"),
+    "may9": ("🎗️", "День Победы", (5, 9), 14, 1, "про Великую Отечественную войну"),
+    "halloween": ("🎃", "Хэллоуин", (10, 31), 21, 2, "ужасы, мистика, хэллоуинские фильмы"),
+}
+
+
+def holiday_now(today: datetime.date) -> tuple[str, int] | None:
+    """Какой праздник сейчас «на носу»: (ключ, сколько дней до него; 0 и меньше — уже идёт) или None."""
+    for key, (_, _, (month, day), before, after, _) in HOLIDAYS.items():
+        for year in (today.year - 1, today.year, today.year + 1):
+            delta = (datetime.date(year, month, day) - today).days
+            if -after <= delta <= before:
+                return key, delta
+    return None
+
+
+def holiday_title(key: str, delta: int) -> str:
+    emoji, name = HOLIDAYS[key][:2]
+    return f"{emoji} Скоро {name}" if delta > 0 else f"{emoji} {name}"
+
+
+def theme_keys(f: dict) -> list[str]:
+    return [k for k in (f.get("themes") or "").split(",") if k in HOLIDAYS]
+
+
+def today() -> datetime.date:
+    return datetime.datetime.now(config.TIMEZONE).date()
 
 
 def genre_label(key: str) -> str:
@@ -352,7 +387,9 @@ class SuggestModal(discord.ui.Modal):
             discord.SelectOption(label="Добавить как написал", emoji="✅", value="plain", default=not smart,
                                  description="Без ИИ — карточку можно дозаполнить потом")]
             + ([discord.SelectOption(label="Найти по актёру", emoji="🎭", value="actor",
-                                     description="В «Название» впиши имя актёра — покажу фильмы с ним")]
+                                     description="В «Название» впиши имя актёра — покажу фильмы с ним"),
+                discord.SelectOption(label="Найти по тематике", emoji="🎄", value="theme",
+                                     description="В «Название» впиши тему: новогодние, Хэллоуин, про космос")]
                if smart else []))
         self.add_item(discord.ui.Label(text="Как добавить", component=self.mode))
         self.year = discord.ui.TextInput(required=False, max_length=10, placeholder="2013")
@@ -366,11 +403,12 @@ class SuggestModal(discord.ui.Modal):
         kind = (self.kind.values or ["movie"])[0]
         hints = {"year": self.year.value.strip(), "duration": self.length.value.strip()}
         mode = (self.mode.values or ["plain"])[0]
-        if mode in ("ai", "actor") and ai.ready():
-            return await ai_search(interaction, self.film.value, kind, hints, by_actor=mode == "actor")
-        if mode == "actor":  # ИИ отключился, пока заполняли окно — имя актёра фильмом не добавляем
-            return await interaction.response.send_message("Поиск по актёру сейчас недоступен — напиши название "
-                                                           "фильма", ephemeral=True, delete_after=30)
+        if mode in ("ai", "actor", "theme") and ai.ready():
+            return await ai_search(interaction, self.film.value, kind, hints, by_actor=mode == "actor",
+                                   by_theme=mode == "theme")
+        if mode in ("actor", "theme"):  # ИИ отключился, пока заполняли окно — имя актёра фильмом не добавляем
+            return await interaction.response.send_message("Поиск по актёру и теме сейчас недоступен — напиши "
+                                                           "название фильма", ephemeral=True, delete_after=30)
         await interaction.response.defer(ephemeral=True, thinking=True)
         await done(interaction, await add_plain(interaction, self.film.value, kind, hints), 30)
 
@@ -455,32 +493,41 @@ async def load_flow(interaction: discord.Interaction, stage: str) -> dict | None
     return json.loads(row[1])
 
 
-async def ai_search(interaction: discord.Interaction, query: str, kind: str, hints: dict, by_actor: bool = False):
-    """Варианты от ИИ по названию — или, если by_actor, фильмы с этим актёром."""
+async def ai_search(interaction: discord.Interaction, query: str, kind: str, hints: dict, by_actor: bool = False,
+                    by_theme: bool = False):
+    """Варианты от ИИ по названию — или фильмы с актёром (by_actor), или на тему (by_theme)."""
     query = re.sub(r"\s+", " ", query).strip()[:100]
     if len(normalize(query)) < 2:
-        what = "имя актёра" if by_actor else "нормальное название фильма"
+        what = "имя актёра" if by_actor else "тему" if by_theme else "нормальное название фильма"
         return await interaction.response.send_message(f"⚠️ Напиши {what} 🙂", ephemeral=True, delete_after=GONE)
     text = (f"🎭 Ищу фильмы с «**{query}**» — 10–30 секунд. Выберешь, что добавить." if by_actor else
+            f"🎄 Подбираю фильмы на тему «**{query}**» — 10–30 секунд. Выберешь, что добавить." if by_theme else
             f"🤖 Ищу «**{query}**» — 10–30 секунд. Покажу похожие варианты, выберешь точный.")
     await interaction.response.send_message(embed=waiting(text), ephemeral=True)
     problem, items = "", []
     try:
         if by_actor:
             items = await ai.films_by_actor(query, TYPES[kind][1].lower())
+        elif by_theme:
+            items = await ai.films_by_theme(query, TYPES[kind][1].lower())
         else:
             items = await ai.film_candidates(query, TYPES[kind][1].lower(),
                                              ", ".join(f"{k}: {v}" for k, v in hints.items() if v))
     except ai.AIError as e:
         problem = str(e)
-    await interaction.edit_original_response(embed=pick_embed(query, items, problem, by_actor),
-                                             view=pick_view(items, by_actor))
+    await interaction.edit_original_response(embed=pick_embed(query, items, problem, by_actor, by_theme),
+                                             view=pick_view(items, by_actor or by_theme))
     msg = await interaction.original_response()
     await save_flow(msg.id, interaction.guild.id, interaction.user.id, "pick",
-                    {"query": query, "kind": kind, "hints": hints, "items": items, "actor": by_actor})
+                    {"query": query, "kind": kind, "hints": hints, "items": items, "actor": by_actor or by_theme})
 
 
-def pick_embed(query: str, items: list[dict], problem: str = "", by_actor: bool = False) -> discord.Embed:
+def pick_embed(query: str, items: list[dict], problem: str = "", by_actor: bool = False,
+               by_theme: bool = False) -> discord.Embed:
+    if not items and by_theme:
+        text = f"😕 Не подобрал фильмов на тему «**{query}**»" + (f" ({problem})" if problem else "") + \
+               ".\nПопробуй сказать по-другому: «новогодние комедии», «про космос»."
+        return discord.Embed(title="🎄 Фильмы по тематике", description=text, colour=COLOUR)
     if not items and by_actor:
         text = f"😕 Не нашёл фильмов с «**{query}**»" + (f" ({problem})" if problem else "") + \
                ".\nПроверь имя актёра и попробуй ещё раз."
@@ -492,14 +539,15 @@ def pick_embed(query: str, items: list[dict], problem: str = "", by_actor: bool 
     lines = [f"**{i}. {c['title']}**" + (f" ({c['year']})" if c["year"] else "")
              + (f" — *{c['original']}*" if c["original"] and c["original"] != c["title"] else "")
              + f"\n　{candidate_line(c)}" for i, c in enumerate(items, 1)]
-    return discord.Embed(title=f"🎭 Фильмы с «{query}»" if by_actor else f"🤖 Что нашёл по «{query}»",
+    return discord.Embed(title=f"🎭 Фильмы с «{query}»" if by_actor else f"🎄 Фильмы на тему «{query}»" if by_theme
+                         else f"🤖 Что нашёл по «{query}»",
                          description="\n".join(lines) + "\n\n👇 **Выбери точный вариант** — ИИ может ошибаться, "
                                                         "поэтому решаешь ты.", colour=COLOUR)
 
 
 def pick_view(items: list[dict], by_actor: bool = False) -> "PickFilmView":
     view = PickFilmView()
-    if by_actor:  # «добавить как написал» добавило бы имя актёра как фильм
+    if by_actor:  # «добавить как написал» добавило бы имя актёра (или тему) как фильм
         view.remove_item(view.plain)
     if items:
         view.pick.options = [
@@ -894,8 +942,24 @@ def film_line(f: dict) -> str:
             + (" · 🔁" if f["watched_before"] else ""))
 
 
-def list_embeds(wish: list[dict], watched: list[dict]) -> list[discord.Embed]:
-    lines = []
+def holiday_lines(wish: list[dict], day: datetime.date, limit: int = 12) -> list[str]:
+    """Полка праздника для верха подборки: подходящие фильмы из нашего списка (самые желанные — первыми)."""
+    now = holiday_now(day)
+    if not now:
+        return []
+    key, delta = now
+    fit = sorted((f for f in wish if key in theme_keys(f)), key=lambda f: (-f["count"], normalize(f["title"])))
+    head = f"**{holiday_title(key, delta)}!**"
+    if not fit:
+        return [head + " Подходящих фильмов в подборке пока нет — жми **🎭 По тематике**, бот подберёт."]
+    names = ", ".join(f"**{f['title']}**" for f in fit[:limit]) + (f" и ещё {len(fit) - limit}" if len(fit) > limit else "")
+    return [head + " Из нашей подборки: " + names]
+
+
+def list_embeds(wish: list[dict], watched: list[dict], day: datetime.date | None = None) -> list[discord.Embed]:
+    lines = holiday_lines(wish, day or today(), limit=30)
+    if lines:
+        lines.append("")
     popular = [f for f in sorted(wish, key=lambda f: (-f["count"], normalize(f["title"]))) if f["count"] > 1]
     if popular:
         lines.append("**🔥 Популярное**")
@@ -940,21 +1004,81 @@ class WishlistView(discord.ui.View):
         await interaction.response.send_message(embeds=list_embeds(await films(g.id), await films(g.id, "watched"))[:10],
                                                 ephemeral=True, delete_after=MENU_GONE)
 
+    @discord.ui.button(label="По тематике", emoji="🎭", custom_id="films:themes")
+    async def themes(self, interaction: discord.Interaction, _):
+        await interaction.response.send_message(embed=theme_embed(await films(interaction.guild.id), None),
+                                                view=ThemeView(), ephemeral=True, delete_after=MENU_GONE)
+
+
+def theme_embed(wish: list[dict], key: str | None) -> discord.Embed:
+    """Фильмы из нашей подборки на выбранный праздник (key=None — подсказка, что выбрать)."""
+    if key is None:
+        now = holiday_now(today())
+        hint = f"Сейчас кстати: **{holiday_title(*now)}**.\n" if now else ""
+        return discord.Embed(title="🎭 Фильмы по тематике", colour=COLOUR,
+                             description=hint + "Выбери праздник — покажу, что из подборки подходит. "
+                                                "**🤖 Подобрать новые** — ИИ предложит фильмы на тему, "
+                                                "можно сразу добавить в подборку. Своя тема — **✍️ Своя тема**.")
+    emoji, name = HOLIDAYS[key][:2]
+    fit = sorted((f for f in wish if key in theme_keys(f)), key=lambda f: (-f["count"], normalize(f["title"])))
+    text = "\n".join(film_line(f) for f in fit[:40]) or "В подборке таких пока нет — жми **🤖 Подобрать новые**."
+    return discord.Embed(title=f"{emoji} {name} — {len(fit)}", description=text[:4000], colour=COLOUR)
+
+
+class ThemeModal(discord.ui.Modal, title="🎭 Своя тема"):
+    theme = discord.ui.TextInput(label="Тема", max_length=100, placeholder="Например: про космос, новогодние комедии")
+
+    async def on_submit(self, interaction: discord.Interaction):
+        await ai_search(interaction, self.theme.value, "movie", {}, by_theme=True)
+
+
+class ThemeView(discord.ui.View):
+    """Выбор праздника: что из подборки подходит + подбор новых фильмов на эту тему."""
+
+    def __init__(self):
+        super().__init__(timeout=MENU_GONE)
+        self.key: str | None = None
+        self.pick.options = [discord.SelectOption(label=name, emoji=emoji, value=key)
+                             for key, (emoji, name, *_) in HOLIDAYS.items()]
+        self.more.disabled = not ai.ready()
+        self.own.disabled = not ai.ready()
+
+    @discord.ui.select(placeholder="🎭 Какой праздник?", options=[discord.SelectOption(label="-")])
+    async def pick(self, interaction: discord.Interaction, select):
+        self.key = select.values[0]
+        for o in select.options:
+            o.default = o.value == self.key
+        await interaction.response.edit_message(embed=theme_embed(await films(interaction.guild.id), self.key),
+                                                view=self)
+
+    @discord.ui.button(label="Подобрать новые", emoji="🤖", style=discord.ButtonStyle.primary)
+    async def more(self, interaction: discord.Interaction, _):
+        if not self.key:
+            return await interaction.response.send_message("Сначала выбери праздник в меню 🙂", ephemeral=True,
+                                                           delete_after=GONE)
+        await ai_search(interaction, HOLIDAYS[self.key][5], "movie", {}, by_theme=True)
+
+    @discord.ui.button(label="Своя тема", emoji="✍️")
+    async def own(self, interaction: discord.Interaction, _):
+        await interaction.response.send_modal(ThemeModal())
+
 
 async def post_panel(bot, channel: discord.TextChannel):
-    """Панель с кнопками — всегда последним сообщением."""
+    """Панель с кнопками — всегда последним сообщением. Перед праздником сверху — полка с подходящими фильмами."""
     async for msg in channel.history(limit=15):
         if msg.author == channel.guild.me and msg.components and \
                 any(getattr(c, "custom_id", None) == "films:add" for row in msg.components for c in row.children):
             await msg.delete()
+    shelf = holiday_lines(await films(channel.guild.id), today())
     await channel.send(embed=discord.Embed(
         title="🍿 Что посмотрим?",
-        description=(
+        description=("".join(line + "\n\n" for line in shelf) +
             "Жми **➕ Предложить фильм** и напиши название. **🤖 С ИИ** бот покажет похожие варианты — выбираешь "
             "точный, сериал можно добавить целиком или по сезонам, потом выбираешь обложку.\n"
             "У каждого фильма появится **карточка** с обложкой. Хочешь тот же фильм — жми на ней **👍 Тоже хочу**.\n"
             "Обложку, описание, год и прочее можно добавить кнопкой **✏️ Заполнить / исправить** "
             f"(автор, Администрация и {config.ROLE_CINEMA}).\n"
+            "**🎭 По тематике** — фильмы к празднику из подборки и новые на любую тему.\n"
             "Из подборки админы устраивают **голосование** в 🎬・афиша. Посмотренные помечаются ✅."),
         colour=COLOUR), view=WishlistView())
 
@@ -1150,14 +1274,54 @@ class ChooseStyleView(discord.ui.View):
                 log.exception("Не перерисовалась карточка %s", fid)
 
 
+async def tag_holidays(guild_id: int, batch: int = 40) -> int:
+    """Отметить праздники у ещё не размеченных фильмов (themes IS NULL) — один запрос к ИИ на пачку."""
+    rows = await db.fetchall("SELECT id, title, year FROM films WHERE guild_id=? AND themes IS NULL LIMIT ?",
+                             (guild_id, batch))
+    if not rows or not ai.ready():
+        return 0
+    tags = await ai.holiday_tags([(r[0], r[1], r[2] or "") for r in rows],
+                                 {k: v[5] for k, v in HOLIDAYS.items()})
+    for fid, _, _ in rows:
+        await db.execute("UPDATE films SET themes=? WHERE id=?",
+                         (",".join(t for t in tags.get(fid, []) if t in HOLIDAYS), fid))
+    return len(rows)
+
+
 class Films(commands.Cog):
     def __init__(self, bot: commands.Bot):
         self.bot = bot
+        self.holidays.start()
         bot.add_view(WishlistView())
         bot.add_view(FilmCardView())
         bot.add_view(PickFilmView())
         bot.add_view(SeasonsView())
         bot.add_view(CoverView())
+
+    def cog_unload(self):
+        self.holidays.cancel()
+
+    @tasks.loop(minutes=30)
+    async def holidays(self):
+        """Новые фильмы — разметить праздники; начался или закончился сезон праздника — обновить полку."""
+        for guild in self.bot.guilds:
+            try:
+                tagged = await tag_holidays(guild.id)
+                now = holiday_now(today())
+                season = f"{now[0]}:{now[1] > 0}" if now else ""
+                new_season = season != await db.get_setting(guild.id, "films_holiday", "")
+                if new_season:
+                    await db.set_setting(guild.id, "films_holiday", season)
+                if new_season or (tagged and now):
+                    await refresh_list(self.bot, guild)
+            except ai.AIError as e:
+                log.info("Праздники фильмов: ИИ не ответил: %s", e)
+            except Exception:
+                log.exception("Праздники фильмов: сервер %s", guild.id)
+
+    @holidays.before_loop
+    async def before_holidays(self):
+        await self.bot.wait_until_ready()
 
     @app_commands.command(name="card-style", description="(Админ) Сравнить виды карточек фильмов и выбрать один")
     @app_commands.describe(film="Фильм из подборки, на котором показать (пусто — любой)")
