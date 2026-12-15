@@ -73,3 +73,44 @@ def test_search_skips_drm_soundcloud_and_hidden_vk_tracks(monkeypatch):
         {"artist": "B", "title": "Open", "duration": 2, "cover": None, "id": "1_2", "url": "https://vk/a.mp3"}])
     _, tracks = music.resolve("song")
     assert tracks[0].stream_url == "https://vk/a.mp3"   # из ВК — первый, который можно проиграть
+
+
+def test_song_query_adds_artist_from_topic_channel():
+    assert music.song_query("Ева", "Combo Soul - Topic") == "Combo Soul - Ева"
+    assert music.song_query("Combo Soul - Ева (Official Video)", "ComboSoulVEVO") == "Combo Soul - Ева (Official Video)"
+    assert music.song_query("Ева", None) == "Ева"
+
+
+def test_same_song_rejects_other_song_with_same_title():
+    assert music.same_song("Combo Soul - Ева", "Combo Soul - Ева (Official Audio)")
+    assert music.same_song("Combo Soul - Ева", "Ева - Combo Soul")
+    assert not music.same_song("Combo Soul - Ева", "caramellika - Винтаж - Ева")
+
+
+def test_blocked_youtube_link_never_plays_other_song(monkeypatch):
+    """Ссылка YouTube, который не пустил: ищем «исполнитель - название», чужую «Еву» не ставим."""
+    import contextlib
+
+    class FakeYDL:
+        def __init__(self, opts):
+            self.opts = opts
+
+        def extract_info(self, target, download=False):
+            if target.startswith("http") or target.startswith("ytsearch"):
+                raise yt_dlp.utils.DownloadError("Sign in to confirm you're not a bot")
+            return {"entries": [{"title": "Винтаж - Ева", "uploader": "caramellika",
+                                 "webpage_url": "https://soundcloud.com/c/eva", "url": "https://cdn/eva.mp3"}]}
+
+    @contextlib.contextmanager
+    def fake_dl(opts):
+        yield FakeYDL(opts)
+
+    monkeypatch.setattr(music, "youtube_dl", fake_dl)
+    monkeypatch.setattr(music, "_yt_blocked_until", 0.0)
+    monkeypatch.setattr(vk_music, "ready", lambda: False)
+    monkeypatch.setattr(music, "youtube_title", lambda url: "Combo Soul - Ева")
+    try:
+        music.resolve("https://youtu.be/DqllYQf85LM")
+        raise AssertionError("должна быть понятная ошибка, а не чужая песня")
+    except music.NotFoundElsewhere as e:
+        assert "Combo Soul" in music.explain(e)

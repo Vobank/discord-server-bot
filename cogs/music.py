@@ -91,6 +91,9 @@ def explain(e: Exception) -> str:
     if bot_check(e):
         return ("YouTube не пускает сервер бота («подтвердите, что вы не бот»). Попробуй название песни — "
                 "найду в ВК или на SoundCloud. Администратору: добавьте YT_COOKIES (см. README).")
+    if isinstance(e, NotFoundElsewhere):
+        return (f"YouTube не пускает сервер бота, а «{text}» в ВК и на SoundCloud я не нашёл — чужую песню "
+                "ставить не стал. Попробуй написать название по-другому.")
     if isinstance(e, vk_music.VKError):
         return f"ВК: {text}"
     if "Private video" in text or "private" in text.lower():
@@ -262,8 +265,10 @@ def _to_track(info: dict, source: str) -> Track:
     )
 
 
-def resolve(query: str) -> tuple[str | None, list[Track]]:
-    """Название/ссылка/плейлист -> (название плейлиста или None, треки). Блокирующая."""
+def resolve(query: str, strict: bool = False) -> tuple[str | None, list[Track]]:
+    """Название/ссылка/плейлист -> (название плейлиста или None, треки). Блокирующая.
+    strict — ищем ту самую песню (ссылку YouTube, который не пустил): берём только совпадение по исполнителю
+    и названию (same_song), иначе лучше ничего, чем чужая песня с таким же названием."""
     if re.match(r"https?://", query):
         if vk_music.is_vk(query):
             name, items = vk_music.get_tracks(query, MAX_PLAYLIST)
@@ -278,9 +283,9 @@ def resolve(query: str) -> tuple[str | None, list[Track]]:
             if not title:
                 raise
             log.info("YouTube не пустил, ищу «%s» в других местах", title)
-            found = resolve(title)
+            found = resolve(title, strict=True)
             if not found[1]:
-                raise
+                raise NotFoundElsewhere(title) from e
             return found
         source = info.get("extractor_key", "Ссылка")
         if info.get("entries") is not None:
@@ -297,29 +302,65 @@ def resolve(query: str) -> tuple[str | None, list[Track]]:
                     log.warning("Поиск в ВК не удался: %s", e)
                     continue
                 # ВК прячет звук у части треков — берём первый, который можно проиграть
-                if item := next((i for i in items if i["url"]), None):
+                if item := next((i for i in items if i["url"] and (not strict or same_song(
+                        query, f"{i['artist']} - {i['title']}"))), None):
                     return None, [vk_track(item)]
                 continue
             try:
+                if strict:  # нужна именно эта песня — смотрим больше вариантов
+                    prefix = prefix.replace("search1:", "search5:").replace("search3:", "search5:")
                 info = (sc if prefix.startswith("scsearch") else ydl).extract_info(prefix + query, download=False)
             except yt_dlp.utils.DownloadError as e:
                 log.warning("Поиск в %s не удался: %s", name, e)
                 note_yt_error(e)
                 continue
             entries = [e for e in (info or {}).get("entries") or [] if e]
+            if strict:
+                entries = [e for e in entries if same_song(query, " - ".join(
+                    filter(None, (e.get("artist") or e.get("uploader") or e.get("channel"),
+                                  e.get("track") or e.get("title")))))]
             if entries:
                 return None, [_to_track(entries[0], name)]
     return None, []
 
 
+class NotFoundElsewhere(Exception):
+    """YouTube не пустил, а в других местах той же песни нет (чужую с похожим названием не ставим)."""
+
+
+def song_query(title: str, channel: str | None) -> str:
+    """«Ева» с канала «Combo Soul - Topic» → «Combo Soul - Ева». Без исполнителя по одному названию
+    находится чужая песня (так вместо Combo Soul заиграла другая «Ева»)."""
+    title = (title or "").strip()
+    artist = re.sub(r"\s*(- Topic|VEVO|Official|Music)\s*$", "", channel or "", flags=re.I).strip()
+    if not artist or re.search(r"\s[-–—]\s", title) or artist.lower() in title.lower():
+        return title
+    return f"{artist} - {title}"
+
+
+def _words(text: str) -> list[str]:
+    text = re.sub(r"[(\[][^)\]]*[)\]]", " ", text.lower().replace("ё", "е"))  # (Official Video), [Lyrics]
+    return [w for w in re.findall(r"\w+", text) if len(w) > 1 or w.isdigit()]
+
+
+def same_song(wanted: str, found: str) -> bool:
+    """Похоже ли найденное («исполнитель - название») на то, что искали: почти все слова запроса на месте."""
+    want, have = _words(wanted), " ".join(_words(found))
+    if not want:
+        return False
+    hits = sum(1 for w in want if w in have)
+    return hits / len(want) >= 0.75
+
+
 def youtube_title(url: str) -> str | None:
-    """Название ролика без входа на YouTube (oEmbed отвечает и тогда, когда сам ролик не открывается)."""
+    """«Исполнитель - Название» ролика без входа на YouTube (oEmbed отвечает и тогда, когда сам ролик
+    не открывается). Исполнитель — из названия канала, если в названии ролика его нет."""
     if not re.search(r"(youtube\.com|youtu\.be)/", url):
         return None
     try:
         import requests
         data = requests.get("https://www.youtube.com/oembed", params={"url": url, "format": "json"}, timeout=10).json()
-        return data.get("title")
+        return song_query(data.get("title") or "", data.get("author_name")) or None
     except (OSError, ValueError):
         return None
 
