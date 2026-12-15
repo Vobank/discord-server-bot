@@ -1,4 +1,5 @@
-"""🎬 Пульт кинозала: ведущий (администрация и «ведущие» из настроек) управляет залом во время сеанса.
+"""🎬 Пульт кинозала: ведущий (администрация, «ведущие» из настроек и тот, кто показывает экран в зале)
+управляет залом во время сеанса.
 
 В чате голосового «🎬・Кинозал» бот держит пульт:
   • для всех: ✋ «Поднять руку» — попросить слово (и 🙌 опустить);
@@ -6,7 +7,7 @@
     🎤 «Дать слово» — выбрать из поднявших руку (или любого в зале), 🔕 «Забрать слово».
 Тишина — это право «Говорить» на самом канале (а не серверный мьют), поэтому вышел из зала — говорит как обычно,
 а перезапуск бота ничего не ломает. Ведущие задаются в программе: «Функции» → «Кинотеатр» → «Ведущие»
-(роли или ID участников через запятую).
+(роли или ID участников через запятую); кто включил демонстрацию экрана в зале — ведущий, пока её показывает.
 """
 import logging
 
@@ -26,11 +27,18 @@ def host_keys() -> set[str]:
     return {str(x).strip() for x in (config.S["cinema"].get("hosts") or []) if str(x).strip()}
 
 
+def streams_in_hall(member: discord.Member) -> bool:
+    """Показывает экран («демку») в кинозале — значит, он и ведёт сеанс."""
+    v = getattr(member, "voice", None)
+    return bool(v and v.self_stream and v.channel and v.channel.name == config.VC_CINEMA)
+
+
 def is_host(member: discord.Member, keys: set[str] | None = None) -> bool:
-    """Ведущий: администрация (управление каналами) или роль/ID из настройки «Ведущие»."""
+    """Ведущий: администрация (управление каналами), роль/ID из настройки «Ведущие» или тот, кто сейчас
+    показывает экран в кинозале."""
     keys = host_keys() if keys is None else keys
     perms = member.guild_permissions
-    if perms.administrator or perms.manage_channels:
+    if perms.administrator or perms.manage_channels or streams_in_hall(member):
         return True
     return str(member.id) in keys or any(r.name in keys or str(r.id) in keys for r in member.roles)
 
@@ -253,6 +261,11 @@ class CinemaHost(commands.Cog):
                 await self.set_floor(ch, member, False)  # слово — только на этот раз
                 if not any(not m.bot for m in ch.members) and is_quiet(ch):  # зал опустел — снимаем тишину
                     await self.set_quiet(ch, False, member.guild.me)
+            elif after.channel == ch and before.channel == ch and after.self_stream and not before.self_stream:
+                if is_quiet(ch):  # включил демонстрацию в тихом зале — он ведёт, значит говорит
+                    await self.set_floor(ch, member, True, "ведущий говорит в тишине")
+                if member.guild.id not in self.panels:
+                    await self.refresh(ch, resend=True)
             elif after.channel == ch and before.channel != ch and is_host(member):
                 if is_quiet(ch):  # ведущий пришёл в тихий зал — он говорит
                     await self.set_floor(ch, member, True, "ведущий говорит в тишине")
