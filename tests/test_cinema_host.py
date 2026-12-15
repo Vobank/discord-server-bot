@@ -19,6 +19,18 @@ def test_hosts_by_role_name_role_id_user_id_and_admin():
     assert not is_host(member(6), set())
 
 
+def test_whoever_streams_in_the_hall_is_a_host():
+    import config
+    hall_ch, other = NS(name=config.VC_CINEMA), NS(name="🎮・Игровая")
+    streamer = member(9)
+    streamer.voice = NS(self_stream=True, channel=hall_ch)
+    assert is_host(streamer, set())
+    streamer.voice = NS(self_stream=False, channel=hall_ch)  # выключил демку — снова зритель
+    assert not is_host(streamer, set())
+    streamer.voice = NS(self_stream=True, channel=other)  # стримит в другой комнате — не ведущий зала
+    assert not is_host(streamer, set())
+
+
 def test_floor_given_by_remote_survives_restart_and_is_taken_back():
     import asyncio
 
