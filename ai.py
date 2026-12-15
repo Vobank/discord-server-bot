@@ -6,6 +6,8 @@
   image               — нарисовать картинку по описанию
   guess_song          — «опиши песню или напиши строчку» → «Исполнитель - Название»
   film_candidates     — «что человек мог иметь в виду»: до 5 похожих фильмов на выбор
+  films_by_theme      — фильмы на тему («новогодние», «про космос»)
+  holiday_tags        — к каким праздникам подходят фильмы из подборки (для полки «Скоро Новый год»)
   film_info / poster  — данные фильма для карточки и обложка: постер из Википедии, нет — рисуем
   posters             — несколько обложек на выбор (Википедия + нарисованные)"""
 import asyncio
@@ -169,6 +171,43 @@ async def films_by_actor(actor: str, kind: str = "фильм") -> list[dict]:
                                                                      "wiki_ru", "note")}
                          | {"seasons": _int(it.get("seasons")), "episodes": _int(it.get("episodes"))})
     return items[:10]
+
+
+async def films_by_theme(theme: str, kind: str = "фильм") -> list[dict]:
+    """До 10 фильмов на тему («новогодние», «Хэллоуин», «про космос»), в том же виде, что film_candidates."""
+    data = await ask_json(
+        f"Человек ищет, что посмотреть на тему «{theme[:100]}». Предпочтительно: {kind}. Подбери до 10 хороших, "
+        "известных работ ровно на эту тему (фильмы, сериалы, мультфильмы, аниме — без игр и шоу), разных лет. "
+        "Верни JSON:\n"
+        '{"items": [{"title": название на русском, "original": оригинальное название или "",\n'
+        ' "year": год (у сериала — годы показа), "kind": одно из: фильм, сериал, мультфильм, мультсериал, аниме, '
+        'аниме-фильм,\n "country": страна по-русски, "seasons": у сериала — число сезонов, иначе null,\n'
+        ' "episodes": у сериала — всего серий, иначе null, "wiki_ru": "",\n'
+        ' "note": почему подходит к теме, 2–6 слов}]}', search=True)
+    items = []
+    for it in data.get("items") or []:
+        if isinstance(it, dict) and str(it.get("title") or "").strip():
+            items.append({k: (str(it.get(k) or "").strip()) for k in ("title", "original", "year", "kind", "country",
+                                                                     "wiki_ru", "note")}
+                         | {"seasons": _int(it.get("seasons")), "episodes": _int(it.get("episodes"))})
+    return items[:10]
+
+
+async def holiday_tags(films: list[tuple[int, str, str]], themes: dict[str, str]) -> dict[int, list[str]]:
+    """К каким праздникам подходят фильмы. films — [(id, название, год)], themes — {ключ: описание}.
+    Ответ — {id: [ключи]}; фильм без явной связи с праздником — пустой список."""
+    listing = "\n".join(f"{fid}. {title}" + (f" ({year})" if year else "") for fid, title, year in films)
+    keys = "\n".join(f"{k} — {v}" for k, v in themes.items())
+    data = await ask_json(
+        f"Темы праздников:\n{keys}\n\nФильмы (номер. название):\n{listing}\n\n"
+        "Для каждого фильма укажи темы, которым он явно подходит по сюжету или настроению (новогодний фильм — "
+        "newyear, ужасы — halloween и т.п.). Не подходит ни к одной — пустой список. Верни JSON:\n"
+        '{"items": [{"id": номер, "themes": [ключи тем]}]}')
+    out = {}
+    for it in data.get("items") or []:
+        if isinstance(it, dict) and (fid := _int(it.get("id"))) is not None:
+            out[fid] = [t for t in it.get("themes") or [] if t in themes]
+    return out
 
 
 async def wiki_article(title: str, kind: str) -> tuple[str, str]:
