@@ -46,3 +46,46 @@ def test_transitions_are_first_come_first_served():
         assert not await ct.to_shadow(await ct.get(cid), "gathering")
         await db._conn.close()
     run(go())
+
+
+def test_import_from_screenshot_adds_updates_reopens_and_skips():
+    """Скриншот «Списка контрактов»: новые — в список, известные — обновить, теневые — вернуть, занятые — не трогать."""
+    async def go():
+        await db.init(":memory:")
+        old = await ct.create(1, "Поручение «Опорный Рубеж?", 229, 23000, 130, 0, 5)  # набран с телефона
+        gone = await ct.create(1, "Миссия «Гибкий Предел»", 265, 26500, 130, 60, 5)
+        await ct.to_shadow(await ct.get(gone))
+        busy = await ct.create(1, "Операция «Северный Баланс»", 258, 26000, 120, 0, 5)
+        await ct.move(busy, "open", status="gathering", leader_id=5)
+
+        class Cog:
+            refreshed = 0
+
+            async def refresh_panel(self, guild):
+                Cog.refreshed += 1
+
+        found = [
+            {"name": "Поручение «Опорный Рубеж»", "bills": "281", "reward": "28 000", "duration": "",
+             "ttl": "24 ч. 55 мин.", "state": "free"},
+            {"name": "Миссия «Гибкий Предел»", "bills": "265", "reward": "26 500 $", "duration": "2 ч. 10 мин.",
+             "ttl": "45 ч. 13 мин.", "state": "free"},
+            {"name": "Операция «Северный Баланс»", "bills": "258", "reward": "26000", "duration": "2 ч.",
+             "ttl": "", "state": "free"},
+            {"name": "Экспедиция «Бирюзовый Фарватер»", "bills": "206", "reward": "20 500 $",
+             "duration": "1 ч. 30 мин.", "ttl": "24 ч. 55 мин.", "state": "free"},
+            {"name": "Проект «Стальной Рубеж»", "bills": "301", "reward": "30 000 $", "duration": "",
+             "ttl": "20 ч. 34 мин.", "state": "done"},
+        ]
+        guild = type("G", (), {"id": 1})()
+        text = await ct.Contracts.import_contracts(Cog(), guild, 7, found)
+        assert "Добавил (1)" in text and "Обновил (1)" in text and "Вернул из теневого списка (1)" in text
+        assert "Уже взяты у нас (1)" in text and "выполнены (1)" in text and Cog.refreshed == 1
+        c = await ct.get(old)
+        assert (c["bills"], c["reward"], c["duration"], c["ttl"]) == (281, 28000, 130, 1495)  # время работы осталось
+        assert (await ct.get(gone))["status"] == "open"
+        assert (await ct.get(busy))["status"] == "gathering"
+        new = [x for x in await ct.listing(1, ("open",)) if "Бирюзовый" in x["name"]][0]
+        assert (new["bills"], new["reward"], new["duration"]) == (206, 20500, 90)
+        assert not [x for x in await ct.listing(1, ("open", "shadow")) if "Стальной" in x["name"]]
+        await db._conn.close()
+    run(go())
