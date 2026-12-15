@@ -18,8 +18,8 @@ def test_parse_amount_formats():
 
 
 def test_payouts_proportional_to_bills():
-    # контракт 87 векселей / 8500$: взял 45 → 4396$
-    assert payouts(8500, 87, {1: 45, 2: 42}) == {1: 4396, 2: 4103}
+    # контракт 87 векселей / 8500$: взял 45 → 4396$, а игра округляет до 500$ → 4500$
+    assert payouts(8500, 87, {1: 45, 2: 42}) == {1: 4500, 2: 4000}
 
 
 def test_payouts_when_people_take_more_than_declared():
@@ -63,8 +63,8 @@ def test_weekly_totals_aggregates_and_sorts():
     people = weekly_totals(rows, 10)
     assert [p["user_id"] for p in people] == [20, 10]
     p20 = people[0]
-    assert p20["bills"] == 52 and p20["contracts"] == 2 and p20["money"] == 4103 + 1000
-    assert p20["treasury_bills"] == 5 and p20["treasury_money"] == 510
+    assert p20["bills"] == 52 and p20["contracts"] == 2 and p20["money"] == 4000 + 1000
+    assert p20["treasury_bills"] == 5 and p20["treasury_money"] == 500
 
 
 def test_fit_never_cuts_a_line_and_counts_the_rest():
@@ -90,3 +90,44 @@ def test_report_week_is_not_lost_when_bot_was_down_on_report_day():
     assert report_week(monday_13, 0, 12) == last_week
     assert report_week(wednesday, 0, 12) == last_week
     assert report_week(monday_11, 0, 12)[1] == last_week[0]        # до часа отчёта — ещё прошлый отчёт
+
+
+def test_payouts_round_like_the_game():
+    # «Опорный Рубеж»: 229 векс. / 23 000$. Игра: 48 векс. → 5 000$, 20 → 2 000$, вдвоём 68 → 7 000$
+    assert payouts(23000, 229, {1: 48}) == {1: 5000}
+    assert payouts(23000, 229, {1: 20}) == {1: 2000}
+    assert sum(payouts(23000, 229, {1: 38, 2: 30}).values()) == 7000
+    assert payouts(1000, 50, {1: 33}) == {1: 660}  # маленькие награды не округляем
+
+
+def test_parse_minutes_accepts_hours_and_minutes():
+    from cogs.contracts import parse_minutes
+    assert parse_minutes("2 ч 10 мин") == 130
+    assert parse_minutes("2ч10м") == 130
+    assert parse_minutes("2:10") == 130
+    assert parse_minutes("24 ч. 55 мин.") == 1495
+    assert parse_minutes("2 часа 10 минут") == 130
+    assert parse_minutes("1.5 ч") == 90
+    assert parse_minutes("2 ч") == 120
+    assert parse_minutes("130") == 130
+    assert parse_minutes("") == 0 and parse_minutes(None) == 0
+    assert parse_minutes("долго") is None
+
+
+def test_fmt_minutes_and_left():
+    from cogs.contracts import fmt_minutes, left
+    assert fmt_minutes(130) == "2 ч 10 мин"
+    assert fmt_minutes(120) == "2 ч"
+    assert fmt_minutes(45) == "45 мин"
+    assert fmt_minutes(0) == "0 мин"
+    assert left(1000 + 8 * 3600 + 19 * 60 + 30, now=1000) == "8 ч 19 мин"
+    assert left(1030, now=1000) == "меньше минуты"
+
+
+def test_clean_name_fixes_quotes():
+    from cogs.contracts import clean_name
+    assert clean_name("Поручение «Опорный Рубеж?") == "Поручение «Опорный Рубеж»"
+    assert clean_name("Миссия <<Стальной Рубеж?") == "Миссия «Стальной Рубеж»"
+    assert clean_name("Экспедиция «Бирюзовый Фарватер>>>") == "Экспедиция «Бирюзовый Фарватер»"
+    assert clean_name("  Операция «Северный Баланс»  ") == "Операция «Северный Баланс»"
+    assert clean_name("Что это?") == "Что это?"

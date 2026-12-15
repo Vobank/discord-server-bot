@@ -56,8 +56,18 @@ def parse_amount(text: str | None) -> int:
     return int(whole)
 
 
+ROUND_TO = 500  # игра округляет долю до 500$: 48 векс. из 229 при награде 23 000$ — это 5 000$, а не 4 820$
+
+
+def round_like_game(amount: float, reward: int) -> int:
+    """До ближайших 500$, как в игре. Маленькие награды (меньше 5 000$) не округляем — там 500$ это много."""
+    if reward < ROUND_TO * 10:
+        return int(amount)
+    return int(amount / ROUND_TO + 0.5) * ROUND_TO
+
+
 def payouts(reward: int, total_bills: int, shares: dict[int, int]) -> dict[int, int]:
-    """Сколько $ получит каждый: награда делится пропорционально векселям.
+    """Сколько $ получит каждый: награда делится пропорционально векселям и округляется, как в игре.
     База — векселя контракта или сумма долей, если люди взяли больше заявленного (или векселя не указаны).
     Без векселей у всех — поровну."""
     if not shares or reward <= 0:
@@ -67,7 +77,54 @@ def payouts(reward: int, total_bills: int, shares: dict[int, int]) -> dict[int, 
         each = reward // len(shares)
         return {uid: each for uid in shares}
     base = max(total_bills, total)
-    return {uid: reward * b // base for uid, b in shares.items()}
+    return {uid: round_like_game(reward * b / base, reward) for uid, b in shares.items()}
+
+
+DURATION_RE = re.compile(r"(?:(\d+(?:[.,]\d+)?)\s*(?:ч|час\w*|h)\.?)?\s*(?:(\d+)\s*(?:м|мин\w*|m)?\.?)?")
+
+
+def parse_minutes(text: str | None) -> int | None:
+    """Время контракта как в игре: «2 ч 10 мин», «2ч10м», «2:10», «2 ч», «1.5 ч», «130» (минуты).
+    Пусто → 0 (без таймера). Непонятно → None, чтобы переспросить, а не тихо поставить ноль."""
+    text = (text or "").strip().lower().replace("ё", "е")
+    if not text:
+        return 0
+    if m := re.fullmatch(r"(\d+)\s*:\s*(\d{1,2})", text):
+        return int(m[1]) * 60 + int(m[2])
+    m = DURATION_RE.fullmatch(text)
+    if not m or not (m[1] or m[2]):
+        return None
+    return int(float((m[1] or "0").replace(",", ".")) * 60) + int(m[2] or 0)
+
+
+def fmt_minutes(minutes: int) -> str:
+    """130 → «2 ч 10 мин», 120 → «2 ч», 45 → «45 мин» — как показывает игра."""
+    h, m = divmod(max(0, int(minutes)), 60)
+    return " ".join(filter(None, (f"{h} ч" if h else "", f"{m} мин" if m or not h else "")))
+
+
+def left(until: int, now: int | None = None) -> str:
+    """Сколько осталось до момента until: «8 ч 19 мин», «меньше минуты»."""
+    secs = until - int(time.time() if now is None else now)
+    return "меньше минуты" if secs < 60 else fmt_minutes(secs // 60)
+
+
+def when(until: int) -> str:
+    """«8 ч 19 мин (до 03:12:45)» — часы показывают время каждого в его часовом поясе, с секундами."""
+    return f"{left(until)} (до <t:{until}:T>)"
+
+
+QUOTES = (("<<", "«"), (">>>", "»"), (">>", "»"), ("„", "«"), ("“", "»"))
+
+
+def clean_name(name: str) -> str:
+    """Названия набирают с телефона: «Миссия <<Стальной Рубеж?» → «Миссия «Стальной Рубеж»»."""
+    name = re.sub(r"\s+", " ", name).strip()
+    for a, b in QUOTES:
+        name = name.replace(a, b)
+    if name.count("«") > name.count("»"):
+        name = (name[:-1] if name.endswith("?") else name) + "»"
+    return name
 
 
 def treasury(amount: int, percent: float) -> int:
@@ -212,7 +269,7 @@ def terms(c: dict) -> str:
     if c["reward"]:
         parts.append(f"💰 {money(c['reward'])}")
     if c["duration"]:
-        parts.append(f"⏱️ {c['duration']} мин")
+        parts.append(f"⏱️ {fmt_minutes(c['duration'])}")
     return " · ".join(parts) or "без условий"
 
 
@@ -250,22 +307,23 @@ def card_embed(c: dict, shares: dict[int, int]) -> discord.Embed:
     st = c["status"]
     if st == "gathering":
         title = f"📣 Сбор на контракт: {c['name']}"
-        when = (f"Старт <t:{c['gather_until']}:R> — или раньше по кнопке ▶."
+        when_text = (f"До старта {when(c['gather_until'])} — или раньше по кнопке ▶."
                 + (" **Повторный сбор.**" if c["gather_round"] > 1 else ""))
         colour = discord.Colour.gold()
     elif st == "active":
         title = f"🎯 Идёт контракт: {c['name']}"
-        when = (f"Закончится <t:{c['ends_at']}:R> (<t:{c['ends_at']}:t>)" if c["ends_at"] else "Без таймера") + \
-               f" · начали <t:{c['started_at']}:t>"
+        when_text = (f"Осталось {when(c['ends_at'])}" if c["ends_at"] else "Без таймера") + \
+                    f" · начали <t:{c['started_at']}:t>"
         colour = discord.Colour.red()
     elif st == "done":
-        title, when, colour = f"✅ Выполнен: {c['name']}", f"<t:{c['finished_at']}:f>", discord.Colour.green()
+        title, when_text, colour = f"✅ Выполнен: {c['name']}", f"<t:{c['finished_at']}:f>", discord.Colour.green()
     elif st == "failed":
-        title, when, colour = f"❌ Провален: {c['name']}", f"<t:{c['finished_at']}:f>", discord.Colour.dark_grey()
+        title, when_text, colour = (f"❌ Провален: {c['name']}", f"<t:{c['finished_at']}:f>",
+                                    discord.Colour.dark_grey())
     else:
-        title, when, colour = f"👻 Снят: {c['name']}", "Никто не пошёл — контракт в теневом списке.", \
+        title, when_text, colour = f"👻 Снят: {c['name']}", "Никто не пошёл — контракт в теневом списке.", \
             discord.Colour.dark_grey()
-    e = discord.Embed(title=title, description=f"{terms(c)}\n{when}", colour=colour)
+    e = discord.Embed(title=title, description=f"{terms(c)}\n{when_text}", colour=colour)
     e.add_field(name=f"Состав — {len(shares)}", value=roster(c, shares), inline=False)
     if st == "gathering":
         e.set_footer(text="✋ Иду — укажи свои векселя · 👑 взявший может добавить людей из семьи и начать раньше")
@@ -285,11 +343,11 @@ async def panel_embed(guild: discord.Guild) -> discord.Embed:
         lines = []
         for c in group[:10]:
             if status == "open":
-                tail = f" · пропадёт <t:{c['expires_at']}:R>" if c["expires_at"] else ""
+                tail = f" · пропадёт через {left(c['expires_at'])}" if c["expires_at"] else ""
             elif status == "gathering":
-                tail = f" · <@{c['leader_id']}>, старт <t:{c['gather_until']}:R>"
+                tail = f" · <@{c['leader_id']}>, до старта {left(c['gather_until'])}"
             else:
-                tail = f" · до конца <t:{c['ends_at']}:R>" if c["ends_at"] else " · без таймера"
+                tail = f" · осталось {left(c['ends_at'])}" if c["ends_at"] else " · без таймера"
             lines.append(f"**{c['name']}** — {terms(c)}{tail}")
         if len(group) > 10:  # панель не разрастается: остальные — числом
             lines.append(f"…и ещё {len(group) - 10}" + (" (в меню «Взять» — первые 25)"
@@ -308,19 +366,25 @@ class ContractModal(discord.ui.Modal, title="➕ Новый контракт"):
                                  placeholder="Например: 87")
     reward = discord.ui.TextInput(label="Награда, $", required=False, max_length=12, placeholder="Например: 8500")
     # подписи полей — не длиннее 45 символов (иначе Discord не откроет окно), пояснения — в подсказке
-    duration = discord.ui.TextInput(label="Сколько идёт контракт, мин", required=False, max_length=4,
-                                    placeholder="Например: 60 (пусто — без таймера)")
-    ttl = discord.ui.TextInput(label="Сколько висит, пока не возьмут, мин", required=False, max_length=5,
-                               placeholder="Например: 120 (пусто — висит всегда)")
+    duration = discord.ui.TextInput(label="Сколько идёт контракт", required=False, max_length=20,
+                                    placeholder="Например: 2 ч 10 мин или 2:10 (пусто — без таймера)")
+    ttl = discord.ui.TextInput(label="Сколько висит, пока не возьмут", required=False, max_length=20,
+                               placeholder="Например: 24 ч 55 мин (пусто — висит всегда)")
 
     async def on_submit(self, interaction: discord.Interaction):
-        if not self.name.value.strip():
+        name = clean_name(self.name.value)
+        if not name:
             return await interaction.response.send_message("Напиши название контракта 🙂", ephemeral=True,
                                                            delete_after=15)
-        await create(interaction.guild.id, self.name.value.strip(), parse_amount(self.bills.value),
-                     parse_amount(self.reward.value), parse_amount(self.duration.value), parse_amount(self.ttl.value),
-                     interaction.user.id)
-        await interaction.response.send_message(f"✅ Контракт **{self.name.value.strip()}** в списке",
+        duration, ttl = parse_minutes(self.duration.value), parse_minutes(self.ttl.value)
+        if duration is None or ttl is None:
+            bad = self.duration.value if duration is None else self.ttl.value
+            return await interaction.response.send_message(
+                f"Не понял время «{bad}». Пиши как в игре: **2 ч 10 мин**, **2:10** или просто минуты: **130**",
+                ephemeral=True, delete_after=30)
+        await create(interaction.guild.id, name, parse_amount(self.bills.value), parse_amount(self.reward.value),
+                     duration, ttl, interaction.user.id)
+        await interaction.response.send_message(f"✅ Контракт **{safe(name)}** в списке",
                                                 ephemeral=True, delete_after=15)
         await refresh_panel(interaction.guild)
 
@@ -621,6 +685,8 @@ class Contracts(commands.Cog):
         self.bot = bot
         _cog = self
         self.panel_locks: dict[int, asyncio.Lock] = {}
+        self.shown: dict[tuple[str, int], object] = {}  # что уже показано в сообщении — лишний раз не правим
+        self.minute = 0
         bot.add_view(PanelView(self))
         bot.add_view(CardView(self, None))  # все кнопки карточки — чтобы работали после перезапуска
         self.tick.start()
@@ -641,17 +707,23 @@ class Contracts(commands.Cog):
         if not ch:
             return
         embed = await panel_embed(guild)
-        view = PanelView(self, await listing(guild.id, ("open",)))
+        open_items = await listing(guild.id, ("open",))
+        view = PanelView(self, open_items)
+        shown = (str(embed.to_dict()), tuple(c["id"] for c in open_items))
         mid = await db.get_setting(guild.id, "garage_contracts_msg")
         if mid:
             try:
                 msg = await ch.fetch_message(int(mid))
                 if msg.id == ch.last_message_id or not await self._below(ch, msg):
+                    if self.shown.get(("panel", msg.id)) == shown:
+                        return
+                    self.shown[("panel", msg.id)] = shown
                     return await msg.edit(embed=embed, view=view)
                 await msg.delete()  # под панелью много сообщений — опускаем её вниз
             except discord.HTTPException:
                 pass
         msg = await ch.send(embed=embed, view=view)
+        self.shown[("panel", msg.id)] = shown
         await db.set_setting(guild.id, "garage_contracts_msg", str(msg.id))
 
     @staticmethod
@@ -668,8 +740,12 @@ class Contracts(commands.Cog):
         if not c or not ch or not c["msg_id"]:
             return
         view = CardView(self, c["status"]) if c["status"] in ("gathering", "active") else None
+        embed = card_embed(c, await members(c["id"]))
+        if self.shown.get(("card", c["msg_id"])) == (key := str(embed.to_dict())):
+            return
         try:
-            await ch.get_partial_message(c["msg_id"]).edit(embed=card_embed(c, await members(c["id"])), view=view)
+            await ch.get_partial_message(c["msg_id"]).edit(embed=embed, view=view)
+            self.shown[("card", c["msg_id"])] = key
         except discord.HTTPException:
             pass
 
@@ -756,12 +832,19 @@ class Contracts(commands.Cog):
     @tasks.loop(seconds=30)
     async def tick(self):
         now = int(time.time())
+        new_minute = now // 60 != self.minute  # остаток времени «8 ч 19 мин» обновляем раз в минуту
+        self.minute = now // 60
         for guild in self.bot.guilds:
             try:  # одна ошибка (нет прав, Discord лёг) не должна остановить таймеры навсегда
                 changed = False
+                if len(self.shown) > 500:
+                    self.shown.clear()
                 for c in await listing(guild.id, STATUS_LIVE):
                     try:
                         changed |= await self.step(guild, c, now)
+                        if new_minute and c["status"] in ("gathering", "active"):
+                            await self.redraw(guild, c)
+                        changed |= new_minute and bool(c["expires_at"] or c["gather_until"] or c["ends_at"])
                     except Exception:
                         log.exception("Контракты: таймер контракта %s", c["id"])
                 if changed:
@@ -844,6 +927,10 @@ class Contracts(commands.Cog):
 
     @commands.Cog.listener()
     async def on_ready(self):
+        # названия, набранные до clean_name («Миссия <<Стальной Рубеж?»), — привести в порядок один раз
+        for cid, name in await db.fetchall("SELECT id, name FROM contracts"):
+            if clean_name(name) != name:
+                await db.execute("UPDATE contracts SET name=? WHERE id=?", (clean_name(name), cid))
         for guild in self.bot.guilds:
             try:
                 if discord.utils.find(lambda c: "Секта" in c.name or config.CAT_FAMILY in c.name, guild.categories):
