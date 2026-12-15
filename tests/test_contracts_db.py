@@ -89,3 +89,50 @@ def test_import_from_screenshot_adds_updates_reopens_and_skips():
         assert not [x for x in await ct.listing(1, ("open", "shadow")) if "Стальной" in x["name"]]
         await db._conn.close()
     run(go())
+
+
+def test_crew_from_game_card_fills_shares_and_starts():
+    """Скриншот карточки с составом: люди из игры → участники с векселями по игре, контракт начинается."""
+    from types import SimpleNamespace as NS
+
+    async def go():
+        await db.init(":memory:")
+        cid = await ct.create(1, "Поручение «Опорный Рубеж»", 68, 7000, 130, 0, 5)
+        await ct.set_member(cid, 99, 10)  # кто-то вписал руками не то — игра главнее
+
+        class Channel:
+            async def send(self, **kw):
+                return NS(id=500)
+
+        class Cog:
+            started = []
+
+            async def channel(self, guild):
+                return Channel()
+
+            async def start(self, guild, c):
+                Cog.started.append(c["status"])
+                await ct.move(c["id"], "gathering", status="active")
+
+            async def redraw(self, guild, c):
+                pass
+
+        people = [NS(id=1, bot=False, display_name="Michael Melchonez", name="michael", global_name=None),
+                  NS(id=2, bot=False, display_name="Kaisyak", name="kai", global_name="Kaisyak N")]
+        guild = NS(id=1, members=people)
+        item = {"name": "Поручение «Опорный Рубеж»", "bills": "68", "reward": "7000", "duration": "2 ч. 10 мин.",
+                "state": "free", "crew": [{"name": "Kaisyak Nevpisanez", "bills": "30"},
+                                          {"name": "Michael Melchonez", "bills": "38"},
+                                          {"name": "Glory Redwood", "bills": "5"}]}
+        orig = ct.in_family
+        ct.in_family = lambda m: True
+        try:
+            text = await ct.Contracts.crew_from_game(Cog(), guild, 7, item)
+        finally:
+            ct.in_family = orig
+        assert await ct.members(cid) == {2: 30, 1: 38}
+        c = await ct.get(cid)
+        assert c["status"] == "active" and c["leader_id"] == 7 and c["msg_id"] == 500 and Cog.started == ["gathering"]
+        assert "<@1> 38" in text and "Glory Redwood" in text
+        await db._conn.close()
+    run(go())

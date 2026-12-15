@@ -13,6 +13,8 @@
 
 Скриншот «Списка контрактов» из игры, присланный в канал контрактов, бот читает сам (ИИ, ai.read_contracts):
 новые контракты добавляет, у известных обновляет условия и срок, теневые возвращает — вручную вбивать не нужно.
+Скриншот карточки контракта с назначенными людьми (справа: «Michael Melchonez — 38 векселей») — это состав:
+бот узнаёт людей среди семьи в Discord, записывает каждому его векселя по расчёту игры и начинает контракт.
 
 Настройки — в программе (раздел «Функции» → «Семья» и «Каналы»): время сбора, круги, процент в казну, день отчёта.
 """
@@ -166,6 +168,34 @@ def plan_import(found: list[dict], existing: list[dict]) -> list[tuple[str, dict
         else:
             plan.append(("skip_busy", data, c))
     return plan
+
+
+def person_words(name: str) -> list[str]:
+    return re.findall(r"\w+", name.lower().replace("ё", "е"))
+
+
+def match_crew(crew: list[dict], people: list[tuple[int, list[str]]]) -> tuple[dict[int, int], list[str]]:
+    """Состав с карточки игры → {ID в Discord: векселя} и имена, которых не узнали.
+    people — [(ID, [ник на сервере, имя, глобальное имя])] людей из семьи. Сначала ищем по имени и фамилии целиком,
+    потом по одному имени; подходят двое (две Mona в семье) — не гадаем, имя уходит в «не узнал»."""
+    matched: dict[int, int] = {}
+    unknown: list[str] = []
+    words_of = [(uid, [person_words(n) for n in names if n]) for uid, names in people]
+
+    def hits(test) -> set[int]:
+        return {uid for uid, variants in words_of if any(test(w) for w in variants)}
+
+    for p in crew:
+        words = person_words(p.get("name") or "")
+        if not words:
+            continue
+        found = hits(lambda w: all(x in w for x in words)) or hits(lambda w: words[0] in w)
+        if len(found) == 1 and (uid := next(iter(found))) not in matched:
+            digits = re.search(r"\d+", str(p.get("bills") or "").replace(" ", ""))  # «38 векселей» → 38
+            matched[uid] = int(digits.group()) if digits else 0
+        else:
+            unknown.append(p["name"])
+    return matched, unknown
 
 
 def treasury(amount: int, percent: float) -> int:
@@ -377,7 +407,8 @@ async def panel_embed(guild: discord.Guild) -> discord.Embed:
     e = discord.Embed(title="🎯 Контракты семьи", colour=COLOUR,
                       description="**🎯 Взять** — выбери контракт ниже. **➕ Добавить** — новый. "
                                   "**👻 Теневой список** — вернуть снятый контракт одной кнопкой.\n"
-                                  "📷 Или пришли сюда скриншот «Списка контрактов» из игры — бот добавит всё сам.")
+                                  "📷 Или пришли сюда скриншот «Списка контрактов» из игры — бот добавит всё сам, "
+                                  "а скриншот карточки с составом — запишет, кто идёт и сколько векселей у каждого.")
     for title, status in (("🔴 Идут", "active"), ("📣 Сбор состава", "gathering"), ("🟢 Можно взять", "open")):
         group = [c for c in live if c["status"] == status]
         if not group:
@@ -1034,13 +1065,61 @@ class Contracts(commands.Cog):
                 if fields:
                     await update(c["id"], **fields)
             done[action].append(d["name"])
+        crew_lines = []
+        for item in found:
+            if item.get("crew") and item.get("state") != "done":
+                crew_lines.append(await self.crew_from_game(guild, user_id, item))
         await self.refresh_panel(guild)
         names = {"add": "➕ Добавил", "update": "🔄 Обновил", "reopen": "👻 Вернул из теневого списка",
                  "skip_busy": "⏭️ Уже взяты у нас", "skip_game": "⏭️ В игре уже идут или выполнены"}
         lines = [f"{names[k]} ({len(v)}): " + ", ".join(safe(n) for n in v) for k, v in done.items() if v]
-        return fit(["📷 **Контракты со скриншота**", *lines,
+        return fit(["📷 **Контракты со скриншота**", *lines, *crew_lines,
                     "-# Проверь цифры в списке: ИИ может ошибиться. Время работы контракта видно в игре на его "
                     "карточке — пришли и её, если в списке его нет."], 1900)
+
+    async def crew_from_game(self, guild: discord.Guild, user_id: int, item: dict) -> str:
+        """Состав с карточки игры: записать людей с их векселями и начать контракт (если ещё не идёт)."""
+        title = safe(clean_name(item["name"]))
+        people = [(m.id, [m.display_name, m.name, m.global_name or ""]) for m in guild.members
+                  if not m.bot and in_family(m)]
+        shares, unknown = match_crew(item["crew"], people)
+        miss = f" Не узнал в Discord: {', '.join(safe(n) for n in unknown)} — добавь кнопкой 👥." if unknown else ""
+        if not shares:
+            return f"👥 **{title}**: никого из состава не узнал среди семьи.{miss}"
+        key = name_key(item["name"])
+        live = [c for c in await listing(guild.id, (*STATUS_LIVE, "shadow")) if name_key(c["name"]) == key]
+        c = next((c for c in live if c["status"] in ("gathering", "active")), None) \
+            or next((c for c in live if c["status"] == "open"), None)
+        if c is None:  # в игре контракт уже идёт, а у нас его нет или он в теневом — заводим заново
+            shadow = next((c for c in live if c["status"] == "shadow"), None)
+            if shadow and await move(shadow["id"], "shadow", status="open", msg_id=None, expires_at=None):
+                c = await get(shadow["id"])
+            else:
+                cid = await create(guild.id, clean_name(item["name"]), parse_amount(item.get("bills")),
+                                   parse_amount(item.get("reward")), parse_minutes(item.get("duration")) or 0, 0,
+                                   user_id)
+                c = await get(cid)
+        ch = await self.channel(guild)
+        if c["status"] == "open":
+            if not ch or not await move(c["id"], "open", status="gathering", leader_id=user_id,
+                                        gather_until=int(time.time()), gather_round=1, expires_at=None):
+                return f"👥 **{title}**: не смог начать — проверь канал контрактов."
+        await db.execute("DELETE FROM contract_members WHERE contract_id=?", (c["id"],))
+        for uid, bills in shares.items():  # игра — главная: состав и доли как там
+            await set_member(c["id"], uid, bills)
+        c = await get(c["id"])
+        if not c["msg_id"] and ch:
+            try:
+                msg = await ch.send(embed=card_embed(c, shares), view=CardView(self, c["status"]))
+                await update(c["id"], msg_id=msg.id)
+            except discord.HTTPException:
+                log.warning("Контракты: не смог прислать карточку контракта со скриншота")
+        if c["status"] == "gathering":
+            await self.start(guild, await get(c["id"]))
+        else:
+            await self.redraw(guild, c)
+        crew = ", ".join(f"<@{uid}> {bills} векс." for uid, bills in shares.items())
+        return f"👥 **{title}**: состав из игры — {crew}. Контракт идёт.{miss}"
 
     @app_commands.command(name="contracts-report", description="Отчёт по контрактам за неделю")
     @app_commands.describe(weeks_ago="0 — эта неделя, 1 — прошлая и т.д.")
