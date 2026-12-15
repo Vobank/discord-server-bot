@@ -131,3 +131,17 @@ def test_clean_name_fixes_quotes():
     assert clean_name("Экспедиция «Бирюзовый Фарватер>>>") == "Экспедиция «Бирюзовый Фарватер»"
     assert clean_name("  Операция «Северный Баланс»  ") == "Операция «Северный Баланс»"
     assert clean_name("Что это?") == "Что это?"
+
+
+def test_match_crew_full_name_first_name_and_ambiguous():
+    from cogs.contracts import match_crew
+    people = [(1, ["Michael Melchonez | Майкл", "mm"]), (2, ["Kaisyak", "kai", ""]), (3, ["Mona Restez"]),
+              (4, ["Mona Lisa"]), (5, ["Ёлка"])]
+    crew = [{"name": "Michael Melchonez", "bills": "38 векселей"}, {"name": "Kaisyak Nevpisanez", "bills": "30"},
+            {"name": "Mona Restez", "bills": "12"}, {"name": "Mona Other", "bills": "3"},
+            {"name": "Glory Redwood", "bills": "5"}]
+    matched, unknown = match_crew(crew, people)
+    assert matched == {1: 38, 2: 30, 3: 12}
+    # «Mona Other»: целиком никого, по имени — две Mona в семье → не гадаем
+    assert unknown == ["Mona Other", "Glory Redwood"]
+    assert match_crew([{"name": "Ёлка Иванова", "bills": "1 200"}], people) == ({5: 1200}, [])

@@ -68,8 +68,9 @@ async def ask_json(prompt: str, system: str | None = None, search: bool = False)
 
 async def read_contracts(images: list[tuple[bytes, str]]) -> list[dict]:
     """Контракты со скриншотов игры (список контрактов организации или карточка одного контракта).
-    images — [(байты, тип картинки)]. Ответ — [{name, bills, reward, duration, ttl, state}], время — как в игре
-    («2 ч. 10 мин.»), state: free — можно взять, running — уже идёт, done — выполнен."""
+    images — [(байты, тип картинки)]. Ответ — [{name, bills, reward, duration, ttl, state, crew}], время — как в
+    игре («2 ч. 10 мин.»), state: free — можно взять, running — уже идёт, done — выполнен; crew — кто уже назначен
+    на карточке контракта и сколько векселей у каждого по расчёту игры: [{name, bills}]."""
     import base64
     prompt = (
         "Это скриншоты из игры GTA 5 RP: «Список контрактов» организации или карточка одного контракта. "
@@ -82,7 +83,11 @@ async def read_contracts(images: list[tuple[bytes, str]]) -> list[dict]:
         ' "ttl": «Срок действия» как написано («24 ч. 55 мин.») или "" если там «-»,\n'
         ' "duration": сколько идёт контракт: в списке — «До обновления», если там время, а не «Выполнен» или '
         '«Осталось …»; на карточке — время в кнопке «Начать выполнение контракта (2 ч. 10 мин.)»; иначе "",\n'
-        ' "state": "done" если «Выполнен», "running" если «(выполняется)» или «Осталось …», иначе "free"}]}\n'
+        ' "state": "done" если «Выполнен», "running" если «(выполняется)» или «Осталось …», иначе "free",\n'
+        ' "crew": только на карточке контракта — люди в ПРАВОЙ колонке (уже назначены на контракт), у каждого '
+        'рядом оранжевым «N векселей»: [{"name": имя и фамилия как в игре, "bills": N}]. Левая колонка — это все '
+        'сотрудники с навыками, их НЕ выписывай. В списке контрактов crew всегда []}]}\n'
+        "На карточке награда написана вверху справа: «Награда 68 векселей и 7 000 $».\n"
         "Ничего не придумывай: чего не видно — пустая строка или 0. Ответь только JSON, без пояснений.")
     payload = {"prompt": prompt, "images": [{"mime": mime or "image/png", "data": base64.b64encode(data).decode()}
                                             for data, mime in images[:4]]}
@@ -103,7 +108,10 @@ async def read_contracts(images: list[tuple[bytes, str]]) -> list[dict]:
             out.append({"name": str(it["name"]).strip(), "bills": str(it.get("bills") or ""),
                         "reward": str(it.get("reward") or ""), "duration": str(it.get("duration") or "").strip(),
                         "ttl": str(it.get("ttl") or "").strip(),
-                        "state": it.get("state") if it.get("state") in ("free", "running", "done") else "free"})
+                        "state": it.get("state") if it.get("state") in ("free", "running", "done") else "free",
+                        "crew": [{"name": str(p["name"]).strip(), "bills": str(p.get("bills") or "")}
+                                 for p in it.get("crew") or []
+                                 if isinstance(p, dict) and str(p.get("name") or "").strip()]})
     return out
 
 
