@@ -11,6 +11,9 @@
   shadow    — теневой список: снятые и истёкшие контракты. Вернуть в список — одной кнопкой, со старыми
               векселями/наградой/таймерами (поэтому одинаковые контракты не нужно каждый раз вбивать заново).
 
+Скриншот «Списка контрактов» из игры, присланный в канал контрактов, бот читает сам (ИИ, ai.read_contracts):
+новые контракты добавляет, у известных обновляет условия и срок, теневые возвращает — вручную вбивать не нужно.
+
 Настройки — в программе (раздел «Функции» → «Семья» и «Каналы»): время сбора, круги, процент в казну, день отчёта.
 """
 import asyncio
@@ -23,6 +26,7 @@ import discord
 from discord import app_commands
 from discord.ext import commands, tasks
 
+import ai
 import config
 import db
 from cogs.garage import COLOUR, channel_for, in_family
@@ -125,6 +129,43 @@ def clean_name(name: str) -> str:
     if name.count("«") > name.count("»"):
         name = (name[:-1] if name.endswith("?") else name) + "»"
     return name
+
+
+def name_key(name: str) -> str:
+    """Для сравнения названий: без кавычек, регистра и «ё»."""
+    return " ".join(re.findall(r"\w+", clean_name(name).lower().replace("ё", "е")))
+
+
+def plan_import(found: list[dict], existing: list[dict]) -> list[tuple[str, dict, dict | None]]:
+    """Что сделать с контрактами со скриншота: [(действие, данные, контракт в боте или None)].
+    add — новый; update — уже в списке, обновить условия и срок; reopen — был в теневом списке, вернуть;
+    skip_busy — в боте его уже взяли или он идёт; skip_game — в игре он выполнен или идёт."""
+    by_key: dict[str, dict] = {}
+    for c in existing:  # живой контракт важнее теневого с тем же названием
+        k = name_key(c["name"])
+        if k not in by_key or by_key[k]["status"] == "shadow":
+            by_key[k] = c
+    plan, seen = [], set()
+    for item in found:
+        k = name_key(item["name"])
+        if not k or k in seen:
+            continue
+        seen.add(k)
+        data = {"name": clean_name(item["name"]), "bills": parse_amount(item.get("bills")),
+                "reward": parse_amount(item.get("reward")), "duration": parse_minutes(item.get("duration")) or 0,
+                "ttl": parse_minutes(item.get("ttl")) or 0}
+        c = by_key.get(k)
+        if item.get("state") in ("done", "running"):
+            plan.append(("skip_game", data, c))
+        elif c is None:
+            plan.append(("add", data, None))
+        elif c["status"] == "open":
+            plan.append(("update", data, c))
+        elif c["status"] == "shadow":
+            plan.append(("reopen", data, c))
+        else:
+            plan.append(("skip_busy", data, c))
+    return plan
 
 
 def treasury(amount: int, percent: float) -> int:
@@ -335,7 +376,8 @@ async def panel_embed(guild: discord.Guild) -> discord.Embed:
     shadow = await listing(guild.id, ("shadow",))
     e = discord.Embed(title="🎯 Контракты семьи", colour=COLOUR,
                       description="**🎯 Взять** — выбери контракт ниже. **➕ Добавить** — новый. "
-                                  "**👻 Теневой список** — вернуть снятый контракт одной кнопкой.")
+                                  "**👻 Теневой список** — вернуть снятый контракт одной кнопкой.\n"
+                                  "📷 Или пришли сюда скриншот «Списка контрактов» из игры — бот добавит всё сам.")
     for title, status in (("🔴 Идут", "active"), ("📣 Сбор состава", "gathering"), ("🟢 Можно взять", "open")):
         group = [c for c in live if c["status"] == status]
         if not group:
@@ -937,6 +979,68 @@ class Contracts(commands.Cog):
                     await self.refresh_panel(guild)
             except discord.HTTPException:
                 log.exception("Контракты: не получилось выложить панель")
+
+    # ---------- скриншот из игры → контракты ----------
+    @commands.Cog.listener()
+    async def on_message(self, message: discord.Message):
+        """Скриншот «Списка контрактов» из игры в канале контрактов — бот сам добавляет и обновляет контракты."""
+        if message.author.bot or not message.guild or not isinstance(message.author, discord.Member):
+            return
+        pics = [a for a in message.attachments if (a.content_type or "").startswith("image/")]
+        if not pics or not in_family(message.author):
+            return
+        ch = await self.channel(message.guild)
+        if not ch or message.channel.id != ch.id:
+            return
+        if not ai.ready():
+            return await message.reply("📷 Читать скриншоты не могу: ИИ не подключён", delete_after=60,
+                                       mention_author=False)
+        try:
+            await message.add_reaction("⏳")
+        except discord.HTTPException:
+            pass
+        try:
+            images = [(await a.read(), a.content_type) for a in pics[:4]]
+            found = await ai.read_contracts(images)
+            text = await self.import_contracts(message.guild, message.author.id, found)
+        except ai.AIError as e:
+            text = f"📷 Не получилось прочитать скриншот: {e}"
+        except discord.HTTPException:
+            text = "📷 Не смог скачать картинку — пришли её ещё раз"
+        try:
+            await message.remove_reaction("⏳", message.guild.me)
+        except discord.HTTPException:
+            pass
+        await message.reply(text, delete_after=300, mention_author=False,
+                            allowed_mentions=discord.AllowedMentions.none())
+
+    async def import_contracts(self, guild: discord.Guild, user_id: int, found: list[dict]) -> str:
+        plan = plan_import(found, await listing(guild.id, (*STATUS_LIVE, "shadow")))
+        if not plan:
+            return "📷 На скриншоте не нашёл контрактов. Нужен экран «Список контрактов» или карточка контракта."
+        now, done = int(time.time()), {"add": [], "update": [], "reopen": [], "skip_busy": [], "skip_game": []}
+        for action, d, c in plan:
+            expires = now + d["ttl"] * 60 if d["ttl"] else None
+            if action == "add":
+                await create(guild.id, d["name"], d["bills"], d["reward"], d["duration"], d["ttl"], user_id)
+            elif action in ("update", "reopen"):
+                fields = {k: d[k] for k in ("bills", "reward", "duration") if d[k]}
+                if d["ttl"]:
+                    fields |= {"ttl": d["ttl"], "expires_at": expires}
+                if action == "reopen":
+                    if not await move(c["id"], "shadow", status="open", msg_id=None,
+                                      expires_at=expires or (now + c["ttl"] * 60 if c["ttl"] else None)):
+                        continue
+                if fields:
+                    await update(c["id"], **fields)
+            done[action].append(d["name"])
+        await self.refresh_panel(guild)
+        names = {"add": "➕ Добавил", "update": "🔄 Обновил", "reopen": "👻 Вернул из теневого списка",
+                 "skip_busy": "⏭️ Уже взяты у нас", "skip_game": "⏭️ В игре уже идут или выполнены"}
+        lines = [f"{names[k]} ({len(v)}): " + ", ".join(safe(n) for n in v) for k, v in done.items() if v]
+        return fit(["📷 **Контракты со скриншота**", *lines,
+                    "-# Проверь цифры в списке: ИИ может ошибиться. Время работы контракта видно в игре на его "
+                    "карточке — пришли и её, если в списке его нет."], 1900)
 
     @app_commands.command(name="contracts-report", description="Отчёт по контрактам за неделю")
     @app_commands.describe(weeks_ago="0 — эта неделя, 1 — прошлая и т.д.")

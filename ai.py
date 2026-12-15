@@ -4,6 +4,7 @@
 
   ask / ask_json      — вопрос Gemini (search=True — с поиском Google, точнее для фактов)
   image               — нарисовать картинку по описанию
+  read_contracts      — контракты со скриншота игры (название, векселя, $, время)
   guess_song          — «опиши песню или напиши строчку» → «Исполнитель - Название»
   film_candidates     — «что человек мог иметь в виду»: до 5 похожих фильмов на выбор
   films_by_theme      — фильмы на тему («новогодние», «про космос»)
@@ -63,6 +64,47 @@ async def ask_json(prompt: str, system: str | None = None, search: bool = False)
     except json.JSONDecodeError:
         log.warning("ИИ ответил не JSON: %s", text[:300])
         raise AIError("ИИ ответил непонятно, попробуй ещё раз")
+
+
+async def read_contracts(images: list[tuple[bytes, str]]) -> list[dict]:
+    """Контракты со скриншотов игры (список контрактов организации или карточка одного контракта).
+    images — [(байты, тип картинки)]. Ответ — [{name, bills, reward, duration, ttl, state}], время — как в игре
+    («2 ч. 10 мин.»), state: free — можно взять, running — уже идёт, done — выполнен."""
+    import base64
+    prompt = (
+        "Это скриншоты из игры GTA 5 RP: «Список контрактов» организации или карточка одного контракта. "
+        "Выпиши все контракты, которые видны целиком. Колонки списка: «Название контракта», «Срок действия», "
+        "«До обновления», «До конца срока», «Требуемые навыки», «Персонал», «Награда» («206 векселей, 20 500 $»). "
+        "Верни JSON:\n"
+        '{"contracts": [{"name": название ровно как в игре, вместе с типом и кавычками, например '
+        '«Поручение «Опорный Рубеж»» (без пометки «(выполняется)»),\n'
+        ' "bills": сколько векселей (число), "reward": сколько $ (число),\n'
+        ' "ttl": «Срок действия» как написано («24 ч. 55 мин.») или "" если там «-»,\n'
+        ' "duration": сколько идёт контракт: в списке — «До обновления», если там время, а не «Выполнен» или '
+        '«Осталось …»; на карточке — время в кнопке «Начать выполнение контракта (2 ч. 10 мин.)»; иначе "",\n'
+        ' "state": "done" если «Выполнен», "running" если «(выполняется)» или «Осталось …», иначе "free"}]}\n'
+        "Ничего не придумывай: чего не видно — пустая строка или 0. Ответь только JSON, без пояснений.")
+    payload = {"prompt": prompt, "images": [{"mime": mime or "image/png", "data": base64.b64encode(data).decode()}
+                                            for data, mime in images[:4]]}
+    try:
+        text = (await _post("/api/ai/vision", payload, 120))["text"]
+    except AIError as e:
+        if str(e) == "not found":
+            raise AIError("сервер ИИ ещё не умеет читать скриншоты — его нужно обновить (см. README кинозала)") from e
+        raise
+    m = re.search(r"\{.*\}", text, re.S)
+    try:
+        data = json.loads(m.group(0)) if m else {}
+    except json.JSONDecodeError:
+        raise AIError("ИИ ответил непонятно, попробуй ещё раз") from None
+    out = []
+    for it in data.get("contracts") or []:
+        if isinstance(it, dict) and str(it.get("name") or "").strip():
+            out.append({"name": str(it["name"]).strip(), "bills": str(it.get("bills") or ""),
+                        "reward": str(it.get("reward") or ""), "duration": str(it.get("duration") or "").strip(),
+                        "ttl": str(it.get("ttl") or "").strip(),
+                        "state": it.get("state") if it.get("state") in ("free", "running", "done") else "free"})
+    return out
 
 
 async def image(prompt: str) -> bytes:

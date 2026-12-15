@@ -3,6 +3,7 @@
 //  /api/now?channel=ID    — какой фильм сейчас в голосовом канале (бот пишет POST с секретом, плеер читает GET)
 //  /api/ws?room=ID        — синхронизация просмотра (одна комната = один запуск кинозала в канале)
 //  /api/video?room=ID     — видео текущего фильма комнаты (с перемоткой: заголовок Range передаётся дальше)
+//  /api/ai/text, /api/ai/vision, /api/ai/image — ИИ для бота (с секретом): текст, текст по скриншотам, картинки
 // Остальное — страница плеера из public/.
 import { DurableObject } from "cloudflare:workers";
 
@@ -64,14 +65,17 @@ const SEARCH_PAUSE = 60 * 60 * 1000; // поиск Google недоступен (
 const GEMINI_WAIT = 25 * 1000;       // дольше не ждём одну модель — переходим к следующей
 
 // memo — память объекта ai:gemini между запросами: какие модели и поиск сейчас не отвечают
-async function gemini(env, { prompt, system, search }, memo) {
+// images — скриншоты [{ mime, data: base64 }] (бот читает из них контракты игры)
+async function gemini(env, { prompt, system, search, images }, memo) {
   if (!env.GEMINI_API_KEY) return json({ error: "ИИ не подключён: нет ключа Gemini" }, 503);
   const now = Date.now();
   memo.paused ||= {};
   // модели по очереди: занята или кончился лимит — следующая; если на паузе все — пробуем всё равно
   const all = (env.GEMINI_MODEL || "gemini-flash-latest").split(",").map((m) => m.trim()).filter(Boolean);
   const ready = all.filter((m) => !(memo.paused[m] > now));
-  const body = { contents: [{ role: "user", parts: [{ text: String(prompt || "") }] }] };
+  const pics = (Array.isArray(images) ? images : []).slice(0, 4)
+    .map((i) => ({ inline_data: { mime_type: String(i.mime || "image/png"), data: String(i.data || "") } }));
+  const body = { contents: [{ role: "user", parts: [...pics, { text: String(prompt || "") }] }] };
   if (system) body.systemInstruction = { parts: [{ text: String(system) }] };
   let error = "";
   for (const model of ready.length ? ready : all) {
@@ -137,7 +141,9 @@ export default {
       if (!env.KINOZAL_SECRET || req.headers.get("authorization") !== "Bearer " + env.KINOZAL_SECRET) {
         return json({ error: "forbidden" }, 403);
       }
-      if (path === "/api/ai/text") {
+      // vision — тот же Gemini, но со скриншотами; отдельный адрес, чтобы старый сервер ответил 404,
+      // а не придумал ответ, не видя картинки
+      if (path === "/api/ai/text" || path === "/api/ai/vision") {
         // из России Google не отвечает — запрос идёт через объект, который живёт в Западной Европе
         const ai = env.ROOMS.get(env.ROOMS.idFromName("ai:gemini"), { locationHint: "weur" });
         return ai.fetch(new Request("https://room/gemini", { method: "POST", body: await req.text() }));
